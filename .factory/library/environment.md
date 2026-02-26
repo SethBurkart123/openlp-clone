@@ -1,0 +1,19 @@
+# Environment
+
+Environment variables, external dependencies, and setup notes.
+
+**What belongs here:** Required env vars, external API keys/services, dependency quirks, platform-specific notes.
+**What does NOT belong here:** Service ports/commands (use `.factory/services.yaml`).
+
+---
+
+## Runtime
+- Bun 1.3.9 (macOS, 16 CPU cores, 128GB RAM)
+- No Docker required
+- SQLite database stored at `data/app.sqlite`
+
+## Dependencies
+- Hono: HTTP framework for Bun
+- Drizzle ORM: Database ORM with SQLite driver (`bun:sqlite`)
+- SvelteKit 2 with Svelte 5: Frontend framework in SPA mode
+- No external services or API keys required

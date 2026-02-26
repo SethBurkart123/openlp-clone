@@ -1,0 +1,23 @@
+commands:
+  install: bun install
+  test: bun test
+  test:frontend: cd packages/control-panel && bunx vitest run
+  typecheck: bun run typecheck
+  lint: bun run lint
+  db:generate: bunx drizzle-kit generate
+  db:migrate: bun run packages/server/src/db/migrate.ts
+
+services:
+  server:
+    start: PORT=4100 bun run --filter @worship-presenter/server dev
+    stop: lsof -ti :4100 | xargs kill -9 2>/dev/null || true
+    healthcheck: curl -sf http://localhost:4100/health
+    port: 4100
+    depends_on: []
+
+  control-panel:
+    start: PORT=4101 bun run --filter @worship-presenter/control-panel dev
+    stop: lsof -ti :4101 | xargs kill -9 2>/dev/null || true
+    healthcheck: curl -sf http://localhost:4101
+    port: 4101
+    depends_on: [server]
