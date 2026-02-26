@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/core" },
+    { "path": "./packages/server" },
+    { "path": "./packages/display" },
+    { "path": "./packages/plugins/custom-slides" },
+    { "path": "./packages/plugins/songs" },
+    { "path": "./packages/plugins/images" },
+    { "path": "./packages/plugins/media" }
+  ]
+}
