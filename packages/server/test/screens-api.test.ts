@@ -198,7 +198,7 @@ describe("screen routes", () => {
       }
     );
 
-    const response = await app.request("/api/screens/display-template-invalid/template", {
+    const emptyTemplateResponse = await app.request("/api/screens/display-template-invalid/template", {
       method: "PUT",
       headers: {
         "content-type": "application/json"
@@ -208,7 +208,18 @@ describe("screen routes", () => {
       })
     });
 
-    expect(response.status).toBe(400);
+    const unknownTemplateResponse = await app.request("/api/screens/display-template-invalid/template", {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        assignedTemplate: "unknown-template"
+      })
+    });
+
+    expect(emptyTemplateResponse.status).toBe(400);
+    expect(unknownTemplateResponse.status).toBe(400);
   });
 
   test("PUT /api/screens/:id/name validates payload", async () => {

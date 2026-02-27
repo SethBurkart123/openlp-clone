@@ -6,6 +6,7 @@ import type { Hono } from "hono";
 import type { SyncMessage } from "@worship-presenter/core";
 import type { Plugin } from "@worship-presenter/core";
 import { createApp } from "../src/app";
+import { createViewTemplateRegistry } from "../src/view-template-registry";
 import { WebSocketSyncEngine } from "../src/websocket/sync-engine";
 import { closeDatabaseConnection } from "../src/db/client";
 import { initializeDatabase } from "../src/db/migrate";
@@ -180,7 +181,10 @@ const createLiveApiApp = async (): Promise<{
 
   await pluginManager.registerPlugin(resolverPlugin);
 
+  const viewTemplateRegistry = createViewTemplateRegistry(pluginManager);
+
   const syncEngine = new WebSocketSyncEngine();
+  syncEngine.setTemplateRegistry(viewTemplateRegistry);
   const displaySocket = new TestSocket();
   syncEngine.handleOpen(displaySocket, { connectionType: "display" });
   displaySocket.messages.length = 0;

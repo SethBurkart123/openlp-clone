@@ -239,6 +239,21 @@ export interface PluginEditorInfo {
   description?: string;
 }
 
+export interface ViewTemplateRenderContext {
+  nextSlide: unknown | null;
+  liveState: LiveStatePayload | null;
+  screenId: string | null;
+  screenName: string | null;
+}
+
+export interface ViewTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  previewHtml?: string;
+  render(slideData: unknown | null, context: ViewTemplateRenderContext): string;
+}
+
 export interface ThemeEngine {
   resolveTheme(input?: string | ThemeResolutionInput): Promise<ThemeDefinition>;
 }
@@ -247,6 +262,7 @@ export interface PluginContext {
   registerSlideType(type: SlideType, renderer: SlideRenderer): void;
   registerSlideResolver(typeId: string, resolver: SlideResolver): void;
   registerEditor(typeId: string, editor: PluginEditorInfo): void;
+  registerViewTemplate(template: ViewTemplate): void;
   getDB<T = unknown>(): T;
   getThemeEngine(): ThemeEngine;
 }

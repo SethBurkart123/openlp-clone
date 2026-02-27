@@ -52,6 +52,10 @@
     }
   });
 
+  const getTemplateById = (templateId: string): ViewTemplateOption | undefined => {
+    return templates.find((template) => template.id === templateId);
+  };
+
   const updateDraftName = (screenId: string, value: string) => {
     draftNamesByScreenId = {
       ...draftNamesByScreenId,
@@ -128,6 +132,14 @@
                 <option value={template.id}>{template.label}</option>
               {/each}
             </select>
+            {#if getTemplateById(screen.assignedTemplate)?.description}
+              <small class="template-help">{getTemplateById(screen.assignedTemplate)?.description}</small>
+            {/if}
+            {#if getTemplateById(screen.assignedTemplate)?.previewHtml}
+              <div class="template-preview" aria-label={`Template preview for ${screen.screenName}`}>
+                {@html getTemplateById(screen.assignedTemplate)?.previewHtml ?? ""}
+              </div>
+            {/if}
           </div>
         </li>
       {/each}
@@ -260,5 +272,24 @@
     color: #64748b;
     font-size: 0.72rem;
     word-break: break-all;
+  }
+
+  .template-help {
+    color: #94a3b8;
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+
+  .template-preview {
+    margin-top: 0.3rem;
+    border: 1px solid #1f2937;
+    border-radius: 0.45rem;
+    overflow: hidden;
+    min-height: 58px;
+    background: #020617;
+  }
+
+  .template-preview :global(*) {
+    max-width: 100%;
   }
 </style>

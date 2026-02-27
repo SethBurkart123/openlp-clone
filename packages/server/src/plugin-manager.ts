@@ -7,7 +7,8 @@ import type {
   SlideResolver,
   SlideResolverRequest,
   SlideType,
-  ThemeEngine
+  ThemeEngine,
+  ViewTemplate
 } from "@worship-presenter/core";
 
 export interface RegisteredSlideType {
@@ -28,10 +29,16 @@ export interface RegisteredEditor {
   pluginName: string;
 }
 
+export interface RegisteredViewTemplate {
+  template: ViewTemplate;
+  pluginName: string;
+}
+
 interface PluginResources {
   slideTypeIds: Set<string>;
   slideResolverTypeIds: Set<string>;
   editorTypeIds: Set<string>;
+  viewTemplateIds: Set<string>;
 }
 
 export interface PluginManagerOptions<DB = unknown> {
@@ -47,6 +54,7 @@ export class PluginManager<DB = unknown> {
   private readonly slideTypes = new Map<string, RegisteredSlideType>();
   private readonly slideResolvers = new Map<string, RegisteredSlideResolver>();
   private readonly editors = new Map<string, RegisteredEditor>();
+  private readonly viewTemplates = new Map<string, RegisteredViewTemplate>();
   private readonly resourcesByPlugin = new Map<string, PluginResources>();
 
   public constructor(options: PluginManagerOptions<DB>) {
@@ -68,7 +76,8 @@ export class PluginManager<DB = unknown> {
     const resources: PluginResources = {
       slideTypeIds: new Set<string>(),
       slideResolverTypeIds: new Set<string>(),
-      editorTypeIds: new Set<string>()
+      editorTypeIds: new Set<string>(),
+      viewTemplateIds: new Set<string>()
     };
 
     const context: PluginContext = {
@@ -80,6 +89,9 @@ export class PluginManager<DB = unknown> {
       },
       registerEditor: (typeId, editor) => {
         this.registerEditor(plugin.name, typeId, editor, resources);
+      },
+      registerViewTemplate: (template) => {
+        this.registerViewTemplate(plugin.name, template, resources);
       },
       getDB: <T = DB>() => this.db as unknown as T,
       getThemeEngine: () => this.themeEngine
@@ -172,6 +184,14 @@ export class PluginManager<DB = unknown> {
     return [...this.editors.values()];
   }
 
+  public getViewTemplate(templateId: string): RegisteredViewTemplate | undefined {
+    return this.viewTemplates.get(templateId);
+  }
+
+  public getViewTemplates(): RegisteredViewTemplate[] {
+    return [...this.viewTemplates.values()];
+  }
+
   private registerSlideType(
     pluginName: string,
     type: SlideType,
@@ -229,6 +249,35 @@ export class PluginManager<DB = unknown> {
     resources.editorTypeIds.add(typeId);
   }
 
+  private registerViewTemplate(pluginName: string, template: ViewTemplate, resources: PluginResources): void {
+    const templateId = template.id.trim();
+
+    if (templateId.length === 0) {
+      throw new Error("View template id must be a non-empty string");
+    }
+
+    if (this.viewTemplates.has(templateId)) {
+      throw new Error(`View template "${templateId}" is already registered`);
+    }
+
+    const normalizedTemplate: ViewTemplate = {
+      ...template,
+      id: templateId,
+      name: template.name.trim()
+    };
+
+    if (normalizedTemplate.name.length === 0) {
+      throw new Error(`View template "${templateId}" must define a non-empty name`);
+    }
+
+    this.viewTemplates.set(templateId, {
+      template: normalizedTemplate,
+      pluginName
+    });
+
+    resources.viewTemplateIds.add(templateId);
+  }
+
   private cleanupPluginResources(pluginName: string): void {
     const resources = this.resourcesByPlugin.get(pluginName);
 
@@ -247,6 +296,10 @@ export class PluginManager<DB = unknown> {
     for (const typeId of resources.editorTypeIds) {
       this.editors.delete(typeId);
     }
+
+    for (const templateId of resources.viewTemplateIds) {
+      this.viewTemplates.delete(templateId);
+    }
   }
 
   private rollbackResources(resources: PluginResources): void {
@@ -260,6 +313,10 @@ export class PluginManager<DB = unknown> {
 
     for (const typeId of resources.editorTypeIds) {
       this.editors.delete(typeId);
+    }
+
+    for (const templateId of resources.viewTemplateIds) {
+      this.viewTemplates.delete(templateId);
     }
   }
 }

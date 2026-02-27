@@ -199,6 +199,8 @@
           websocket: null,
           reconnectTimer: null,
           reconnectAttempt: 0,
+          connectionStatus: "connecting",
+          templateId: null,
           liveState: {
             state: "idle",
             slide: null,
@@ -513,19 +515,30 @@
         };
 
         const setConnectionStatus = (status) => {
+          STATE.connectionStatus = status;
           root.dataset.connection = status;
 
           if (!(statusIndicator instanceof HTMLElement)) {
             return;
           }
 
+          const templateSuffix = STATE.templateId ? ` · ${STATE.templateId.toUpperCase()}` : "";
+
           if (status === "connected") {
-            statusIndicator.textContent = "CONNECTED";
+            statusIndicator.textContent = `CONNECTED${templateSuffix}`;
           } else if (status === "reconnecting") {
-            statusIndicator.textContent = "RECONNECTING…";
+            statusIndicator.textContent = `RECONNECTING…${templateSuffix}`;
           } else {
-            statusIndicator.textContent = "CONNECTING…";
+            statusIndicator.textContent = `CONNECTING…${templateSuffix}`;
           }
+        };
+
+        const resolveAssignedTemplateId = (slide) => {
+          if (!isRecord(slide) || !isRecord(slide.renderHints)) {
+            return null;
+          }
+
+          return asNonEmptyString(slide.renderHints.templateId) ?? asNonEmptyString(slide.renderHints.assignedTemplate);
         };
 
         const writeRenderedSlideToLayer = (layer, renderedSlide) => {
@@ -664,6 +677,8 @@
             return null;
           }
 
+          const slide = Object.hasOwn(payload, "slide") ? payload.slide : null;
+
           return {
             state: payload.state,
             blanked: payload.blanked,
@@ -672,8 +687,9 @@
               typeof payload.transitionDurationMs === "number" && Number.isFinite(payload.transitionDurationMs)
                 ? payload.transitionDurationMs
                 : 300,
-            slide: Object.hasOwn(payload, "slide") ? payload.slide : null,
-            nextSlide: payload.nextSlide
+            slide,
+            nextSlide: payload.nextSlide,
+            templateId: resolveAssignedTemplateId(slide)
           };
         };
 
@@ -884,6 +900,8 @@
 
         const applyLiveState = (state, useTransition = true) => {
           STATE.liveState = state;
+          STATE.templateId = asNonEmptyString(state.templateId);
+          setConnectionStatus(STATE.connectionStatus);
 
           const transitionType = setTransitionType(state.transitionType);
           const transitionDurationMs = setTransitionDuration(state.transitionDurationMs);

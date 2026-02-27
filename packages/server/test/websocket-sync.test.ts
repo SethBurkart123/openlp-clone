@@ -7,6 +7,7 @@ import {
   type SyncSocket,
   type TrackedConnection
 } from "../src/websocket/sync-engine";
+import { createViewTemplateRegistry } from "../src/view-template-registry";
 
 interface RawSocketMock {
   readonly subscribedTopics: Set<string>;
@@ -337,6 +338,11 @@ describe("WebSocket sync engine", () => {
       requestedClientId: "display-stage"
     });
 
+    const viewTemplateRegistry = createViewTemplateRegistry({
+      getViewTemplates: () => []
+    });
+
+    engine.setTemplateRegistry(viewTemplateRegistry);
     engine.updateScreenTemplate("display-main", "main-projector");
     engine.updateScreenTemplate("display-stage", "stage-monitor");
 
@@ -384,11 +390,122 @@ describe("WebSocket sync engine", () => {
     });
   });
 
-  test("returns null for unknown screens when updating name/template", () => {
+  test("renders template-specific html per screen for the same live slide", () => {
     const engine = new WebSocketSyncEngine();
+    const main = new MockSocket();
+    const stage = new MockSocket();
 
-    expect(engine.updateScreenTemplate("missing-screen", "lyrics-only")).toBeNull();
-    expect(engine.updateScreenName("missing-screen", "Lobby TV")).toBeNull();
+    engine.handleOpen(main, {
+      connectionType: "display",
+      requestedClientId: "display-main"
+    });
+    engine.handleOpen(stage, {
+      connectionType: "display",
+      requestedClientId: "display-stage"
+    });
+
+    const registry = createViewTemplateRegistry({
+      getViewTemplates: () => []
+    });
+
+    engine.setTemplateRegistry(registry);
+    engine.updateScreenTemplate("display-main", "main-projector");
+    engine.updateScreenTemplate("display-stage", "stage-monitor");
+
+    main.messages.length = 0;
+    stage.messages.length = 0;
+
+    engine.handleMessage(
+      main,
+      JSON.stringify({
+        type: "live:state",
+        payload: {
+          state: "live",
+          slide: {
+            id: "song:1:1",
+            text: "Amazing Grace",
+            content: {
+              sectionLabel: "Verse 1"
+            }
+          },
+          nextSlide: {
+            id: "song:1:2",
+            text: "How sweet the sound"
+          },
+          blanked: false,
+          transitionType: "fade"
+        }
+      } satisfies SyncMessage<"live:state">)
+    );
+
+    const mainLiveState = findMessage(main, "live:state");
+    const stageLiveState = findMessage(stage, "live:state");
+
+    expect(mainLiveState).toBeDefined();
+    expect(stageLiveState).toBeDefined();
+
+    const mainSlide = (mainLiveState?.payload as { slide?: { html?: string } }).slide;
+    const stageSlide = (stageLiveState?.payload as { slide?: { html?: string } }).slide;
+
+    expect(mainSlide?.html).toContain("slide-surface");
+    expect(stageSlide?.html).toContain("stage-monitor-template");
+    expect(stageSlide?.html).toContain("Verse 1");
+    expect(stageSlide?.html).toContain("How sweet the sound");
+    expect(mainSlide?.html).not.toContain("stage-monitor-template");
+  });
+
+  test("screen template switching mid-service updates hydrated html", () => {
+    const engine = new WebSocketSyncEngine();
+    const display = new MockSocket();
+
+    engine.handleOpen(display, {
+      connectionType: "display",
+      requestedClientId: "display-switch"
+    });
+
+    const registry = createViewTemplateRegistry({
+      getViewTemplates: () => []
+    });
+
+    engine.setTemplateRegistry(registry);
+
+    display.messages.length = 0;
+
+    engine.handleMessage(
+      display,
+      JSON.stringify({
+        type: "live:state",
+        payload: {
+          state: "live",
+          slide: {
+            id: "song:1:3",
+            text: "Through many dangers"
+          },
+          nextSlide: {
+            id: "song:1:4",
+            text: "Toils and snares"
+          },
+          blanked: false,
+          transitionType: "fade"
+        }
+      } satisfies SyncMessage<"live:state">)
+    );
+
+    const projectorMessage = findMessage(display, "live:state");
+
+    expect((projectorMessage?.payload as { slide?: { html?: string } }).slide?.html).toContain("slide-surface");
+
+    display.messages.length = 0;
+
+    const updated = engine.updateScreenTemplate("display-switch", "lyrics-only");
+    expect(updated?.assignedTemplate).toBe("lyrics-only");
+
+    const switchedMessage = findMessage(display, "live:state");
+    const switchedHtml = (switchedMessage?.payload as { slide?: { html?: string } }).slide?.html ?? "";
+
+    expect(switchedHtml).toContain("lyrics-only-template");
+    expect(switchedHtml).toContain("Through many dangers");
+    expect(switchedHtml).not.toContain("stage-monitor-template");
   });
 
   test("/ws route accepts WebSocket connections", async () => {

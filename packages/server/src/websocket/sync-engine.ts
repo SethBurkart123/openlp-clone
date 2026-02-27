@@ -6,7 +6,8 @@ import type {
   LiveStatePayload,
   ScreenConnectionStatus,
   SyncMessage,
-  SyncTypedMessage
+  SyncTypedMessage,
+  ViewTemplate
 } from "@worship-presenter/core";
 
 const DISPLAY_TOPIC = "display";
@@ -99,6 +100,11 @@ export interface ScreenRecord {
   clientId: string | null;
 }
 
+export interface SyncViewTemplateRegistry {
+  hasTemplate(templateId: string): boolean;
+  getTemplate(templateId: string): ViewTemplate | null;
+}
+
 interface ActiveConnection {
   clientId: string;
   connectionType: ConnectionType;
@@ -120,6 +126,7 @@ export class WebSocketSyncEngine {
   private readonly socketsByTopic = new Map<SyncTopic, Set<object>>();
   private readonly knownClientIds = new Set<string>();
   private readonly knownScreens = new Map<string, ScreenRecord>();
+  private templateRegistry: SyncViewTemplateRegistry | null = null;
   private liveState: LiveStatePayload = INITIAL_LIVE_STATE;
 
   public handleOpen(socket: SyncSocket, meta: ConnectionMeta): TrackedConnection {
@@ -306,6 +313,10 @@ export class WebSocketSyncEngine {
     return existing ? { ...existing } : null;
   }
 
+  public setTemplateRegistry(registry: SyncViewTemplateRegistry): void {
+    this.templateRegistry = registry;
+  }
+
   public updateScreenTemplate(screenId: string, assignedTemplate: string): ScreenRecord | null {
     const existing = this.knownScreens.get(screenId);
 
@@ -316,6 +327,10 @@ export class WebSocketSyncEngine {
     const normalizedTemplate = assignedTemplate.trim();
 
     if (normalizedTemplate.length === 0) {
+      return null;
+    }
+
+    if (this.templateRegistry && !this.templateRegistry.hasTemplate(normalizedTemplate)) {
       return null;
     }
 
@@ -431,6 +446,44 @@ export class WebSocketSyncEngine {
     };
   }
 
+  private renderSlideForTemplate(
+    liveState: LiveStatePayload,
+    screen: ScreenRecord,
+    slidePayload: unknown,
+    nextSlidePayload: unknown
+  ): unknown {
+    if (!this.templateRegistry || !isObjectRecord(slidePayload)) {
+      return slidePayload;
+    }
+
+    const template =
+      this.templateRegistry.getTemplate(screen.assignedTemplate) ?? this.templateRegistry.getTemplate("main-projector");
+
+    if (!template) {
+      return slidePayload;
+    }
+
+    const html = template.render(slidePayload, {
+      nextSlide: nextSlidePayload,
+      liveState,
+      screenId: screen.screenId,
+      screenName: screen.screenName
+    });
+
+    const contentRecord = isObjectRecord(slidePayload.content)
+      ? (slidePayload.content as Record<string, unknown>)
+      : {};
+
+    return {
+      ...slidePayload,
+      html,
+      content: {
+        ...contentRecord,
+        html
+      }
+    };
+  }
+
   private buildLiveStateForConnection(connection: ActiveConnection): LiveStatePayload {
     if (connection.connectionType !== "display" || !connection.screenId) {
       return this.liveState;
@@ -447,11 +500,21 @@ export class WebSocketSyncEngine {
       slide: this.attachRenderHints(this.liveState.slide, screen)
     };
 
+    let nextSlideWithHints: unknown = null;
+
     if (Object.hasOwn(this.liveState, "nextSlide")) {
-      base.nextSlide = this.attachRenderHints(this.liveState.nextSlide, screen);
+      nextSlideWithHints = this.attachRenderHints(this.liveState.nextSlide, screen);
+      base.nextSlide = nextSlideWithHints;
     }
 
-    return base;
+    if (!isObjectRecord(base.slide)) {
+      return base;
+    }
+
+    return {
+      ...base,
+      slide: this.renderSlideForTemplate(base, screen, base.slide, nextSlideWithHints)
+    };
   }
 
   private pushLiveStateToScreen(screenId: string): void {

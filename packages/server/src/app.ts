@@ -18,6 +18,7 @@ import { createInMemoryServiceStore, type ServiceStore } from "./services/store"
 import { createLiveEngine, type LiveEngine } from "./live/live-engine";
 import { createLiveRoutes } from "./live/routes";
 import { createScreenRoutes } from "./screens/routes";
+import { createViewTemplateRegistry, createViewTemplateRoutes } from "./view-template-registry";
 import { createInMemoryCustomSlidesStore, type CustomSlidesStore } from "./plugins/custom-slides-store";
 import { createInMemorySongsStore, type SongsStore } from "./plugins/songs-store";
 import { createInMemoryImagesStore, type ImagesStore } from "./plugins/images-store";
@@ -50,6 +51,7 @@ interface PluginRegistry {
   loadPlugins(plugins: Plugin[]): Promise<void>;
   getPlugins: PluginManager["getPlugins"];
   getSlideResolver: PluginManager["getSlideResolver"];
+  getViewTemplates: PluginManager["getViewTemplates"];
   resolveSlides: PluginManager["resolveSlides"];
 }
 
@@ -198,6 +200,9 @@ export const createApp = (options: CreateAppOptions = {}) => {
       themeEngine: createThemeEngine(themeStore)
     });
 
+  const viewTemplateRegistry = createViewTemplateRegistry(pluginManager);
+  syncEngine.setTemplateRegistry(viewTemplateRegistry);
+
   const liveEngine =
     options.liveEngine ??
     createLiveEngine({
@@ -242,7 +247,8 @@ export const createApp = (options: CreateAppOptions = {}) => {
     })
   );
   app.route("/api/live", createLiveRoutes({ liveEngine, syncEngine }));
-  app.route("/api/screens", createScreenRoutes({ syncEngine }));
+  app.route("/api/screens", createScreenRoutes({ syncEngine, viewTemplateRegistry }));
+  app.route("/api/view-templates", createViewTemplateRoutes({ registry: viewTemplateRegistry }));
   app.put("/api/settings/transition", async (c) => {
     const payload = await c.req.json().catch(() => null);
 

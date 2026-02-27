@@ -66,6 +66,23 @@ describe("ScreenManagementPanel", () => {
     expect(onRename).toHaveBeenCalledWith("display-main", "Sanctuary LED");
   });
 
+  test("renders template description and preview", () => {
+    render(ScreenManagementPanel, {
+      props: {
+        screens: sampleScreens,
+        templates: templateOptions.map((template) => ({
+          ...template,
+          description: `${template.label} description`,
+          previewHtml: `<div data-template-id="${template.id}">${template.label}</div>`
+        }))
+      }
+    });
+
+    expect(screen.getByText("Main Projector description")).toBeInTheDocument();
+    expect(screen.getByLabelText("Template preview for Main Projector")).toBeInTheDocument();
+    expect(screen.getByText("Stage Monitor description")).toBeInTheDocument();
+  });
+
   test("does not invoke rename callback for unchanged or blank names", async () => {
     const onRename = vi.fn();
 
@@ -86,3 +103,4 @@ describe("ScreenManagementPanel", () => {
     expect(onRename).not.toHaveBeenCalled();
   });
 });
+

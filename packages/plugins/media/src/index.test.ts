@@ -53,6 +53,9 @@ describe("media plugin", () => {
       registerEditor(typeId) {
         captured.editorTypeId = typeId;
       },
+      registerViewTemplate() {
+        // no-op
+      },
       getDB<T = unknown>() {
         return {
           $client: new MockSqlite([
@@ -110,6 +113,9 @@ describe("media plugin", () => {
         resolver = nextResolver;
       },
       registerEditor() {
+        // no-op
+      },
+      registerViewTemplate() {
         // no-op
       },
       getDB<T = unknown>() {

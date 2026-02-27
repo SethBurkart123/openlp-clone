@@ -70,6 +70,8 @@ export interface ScreenSummary {
 export interface ViewTemplateOption {
   id: string;
   label: string;
+  description?: string;
+  previewHtml?: string;
 }
 
 export interface ThemeGradient {

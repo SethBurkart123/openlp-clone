@@ -76,6 +76,9 @@ const createContext = () => {
     registerEditor() {
       // no-op in this test
     },
+    registerViewTemplate() {
+      // no-op in this test
+    },
     getDB<T = unknown>() {
       return {
         $client: {

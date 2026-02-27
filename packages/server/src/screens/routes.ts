@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { ViewTemplateRegistry } from "../view-template-registry";
 import type { WebSocketSyncEngine } from "../websocket/sync-engine";
 
 const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
@@ -49,6 +50,7 @@ const parseNamePayload = (value: unknown): { screenName: string } | null => {
 
 export interface CreateScreenRoutesOptions {
   syncEngine: Pick<WebSocketSyncEngine, "getScreens" | "updateScreenTemplate" | "updateScreenName">;
+  viewTemplateRegistry: Pick<ViewTemplateRegistry, "hasTemplate">;
 }
 
 export const createScreenRoutes = (options: CreateScreenRoutesOptions): Hono => {
@@ -73,6 +75,10 @@ export const createScreenRoutes = (options: CreateScreenRoutesOptions): Hono => 
 
     if (!payload) {
       return c.json({ error: "Invalid template payload" }, 400);
+    }
+
+    if (!options.viewTemplateRegistry.hasTemplate(payload.assignedTemplate)) {
+      return c.json({ error: "Unknown template" }, 400);
     }
 
     const updated = options.syncEngine.updateScreenTemplate(screenId, payload.assignedTemplate);

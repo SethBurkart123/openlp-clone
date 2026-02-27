@@ -601,6 +601,40 @@ describe("control-panel shell page", () => {
         );
       }
 
+      if (url.endsWith("/api/view-templates") && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            templates: [
+              {
+                id: "main-projector",
+                name: "Main Projector",
+                description: "Theme background, text, and plugin media",
+                previewHtml:
+                  '<div style="width:100%;height:100%;display:grid;place-items:center;background:linear-gradient(145deg,#1e293b,#0f172a);color:#fff;"><strong style="font-size:0.75rem">Main</strong></div>'
+              },
+              {
+                id: "stage-monitor",
+                name: "Stage Monitor",
+                description: "Current text with next preview",
+                previewHtml:
+                  '<div style="width:100%;height:100%;display:grid;grid-template-rows:auto 1fr auto;padding:.3rem;background:#020617;color:#dbeafe;"><small>Verse</small><div style="display:grid;place-items:center">Current</div><small>Next</small></div>'
+              },
+              {
+                id: "lyrics-only",
+                name: "Lyrics Only",
+                description: "Text only",
+                previewHtml:
+                  '<div style="width:100%;height:100%;display:grid;place-items:center;background:#000;color:#fff;"><strong style="font-size:0.75rem">Lyrics</strong></div>'
+              }
+            ]
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
       if (url.endsWith("/api/screens") && method === "GET") {
         return new Response(JSON.stringify(screensPayload), {
           status: 200,
@@ -1140,6 +1174,8 @@ describe("control-panel shell page", () => {
       const templateCall = fetchMock.mock.calls.find((call) => String(call[0]) === "/api/screens/display-stage/template");
       expect(templateCall).toBeDefined();
       expect(screen.getByText("Screen template updated.")).toBeInTheDocument();
+      expect(screen.getByText("Text only")).toBeInTheDocument();
+      expect(screen.getByLabelText("Template preview for Stage Right")).toBeInTheDocument();
     });
 
     const nameInput = screen.getByLabelText("Screen name display-stage");

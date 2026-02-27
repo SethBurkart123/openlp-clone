@@ -35,16 +35,35 @@
   const servicesEndpoint = "/api/services";
   const liveEndpoint = "/api/live";
   const screensEndpoint = "/api/screens";
+  const viewTemplatesEndpoint = "/api/view-templates";
   const transitionSettingsEndpoint = "/api/settings/transition";
   const reconnectDelayMs = 1_500;
   const customSlidesPluginId = "custom-slides";
   const songsPluginId = "songs";
   const imagesPluginId = "images";
   const mediaPluginId = "media";
-  const builtInViewTemplates: ViewTemplateOption[] = [
-    { id: "main-projector", label: "Main Projector" },
-    { id: "stage-monitor", label: "Stage Monitor" },
-    { id: "lyrics-only", label: "Lyrics Only" }
+  const defaultViewTemplates: ViewTemplateOption[] = [
+    {
+      id: "main-projector",
+      label: "Main Projector",
+      description: "Theme background, text, and plugin media",
+      previewHtml:
+        '<div style="width:100%;height:100%;display:grid;place-items:center;background:linear-gradient(145deg,#1e293b,#0f172a);color:#fff;border-radius:0.5rem;"><strong style="font-size:0.85rem">Main</strong></div>'
+    },
+    {
+      id: "stage-monitor",
+      label: "Stage Monitor",
+      description: "Current text with next preview and section label",
+      previewHtml:
+        '<div style="width:100%;height:100%;display:grid;grid-template-rows:auto 1fr auto;padding:.35rem;background:#020617;color:#dbeafe;border-radius:0.5rem;"><small style="opacity:.78">Verse 1</small><div style="display:grid;place-items:center;font-size:.55rem;text-align:center">Current</div><small style="opacity:.7">Next…</small></div>'
+    },
+    {
+      id: "lyrics-only",
+      label: "Lyrics Only",
+      description: "Plain dark background with text only",
+      previewHtml:
+        '<div style="width:100%;height:100%;display:grid;place-items:center;background:#000;color:#fff;border-radius:0.5rem;"><strong style="font-size:0.85rem">Lyrics</strong></div>'
+    }
   ];
   const songSectionTypeOrder: SongSectionType[] = ["verse", "chorus", "bridge", "pre-chorus", "tag", "intro", "outro"];
 
@@ -290,6 +309,7 @@
   let selectedServiceItemId = $state<string | null>(null);
 
   let screens = $state<ScreenSummary[]>([]);
+  let viewTemplates = $state<ViewTemplateOption[]>(defaultViewTemplates);
   let updatingScreenTemplateId = $state<string | null>(null);
   let renamingScreenId = $state<string | null>(null);
 
@@ -346,6 +366,30 @@
       assignedTemplate,
       connectionStatus,
       clientId
+    };
+  };
+
+  const parseViewTemplateOption = (value: unknown): ViewTemplateOption | null => {
+    if (typeof value !== "object" || value === null) {
+      return null;
+    }
+
+    const candidate = value as Record<string, unknown>;
+    const id = typeof candidate.id === "string" ? candidate.id.trim() : "";
+    const name = typeof candidate.name === "string" ? candidate.name.trim() : "";
+
+    if (id.length === 0 || name.length === 0) {
+      return null;
+    }
+
+    const description = typeof candidate.description === "string" ? candidate.description.trim() : "";
+    const previewHtml = typeof candidate.previewHtml === "string" ? candidate.previewHtml.trim() : "";
+
+    return {
+      id,
+      label: name,
+      ...(description.length > 0 ? { description } : {}),
+      ...(previewHtml.length > 0 ? { previewHtml } : {})
     };
   };
 
@@ -3470,6 +3514,32 @@
     await confirmDeleteTheme(pendingAction.themeId, pendingAction.title);
   };
 
+  const loadViewTemplates = async (): Promise<void> => {
+    try {
+      const response = await fetch(viewTemplatesEndpoint, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        viewTemplates = defaultViewTemplates;
+        return;
+      }
+
+      const payload = (await readJsonSafely(response)) as { templates?: unknown[] } | null;
+      const parsed = Array.isArray(payload?.templates)
+        ? payload.templates
+            .map((entry) => parseViewTemplateOption(entry))
+            .filter((entry): entry is ViewTemplateOption => entry !== null)
+        : [];
+
+      viewTemplates = parsed.length > 0 ? parsed : defaultViewTemplates;
+    } catch {
+      viewTemplates = defaultViewTemplates;
+    }
+  };
+
   const loadScreens = async (options: { surfaceErrors?: boolean } = {}): Promise<boolean> => {
     const { surfaceErrors = false } = options;
 
@@ -3857,7 +3927,7 @@
   };
 
   $effect(() => {
-    void Promise.all([loadPlugins(), loadThemes(), loadScreens()]);
+    void Promise.all([loadPlugins(), loadThemes(), loadViewTemplates(), loadScreens()]);
     window.addEventListener("keydown", handleGlobalKeydown);
     connectWebSocket();
 
@@ -4160,7 +4230,7 @@
 
     <ScreenManagementPanel
       {screens}
-      templates={builtInViewTemplates}
+      templates={viewTemplates}
       updatingTemplateScreenId={updatingScreenTemplateId}
       {renamingScreenId}
       onTemplateChange={updateScreenTemplate}

@@ -5,7 +5,8 @@ import type {
   Slide,
   SlideResolverRequest,
   ThemeDefinition,
-  ThemeEngine
+  ThemeEngine,
+  ViewTemplate
 } from "@worship-presenter/core";
 import { createDatabaseConnection } from "../src/db/client";
 import { PluginManager } from "../src/plugin-manager";
@@ -84,6 +85,7 @@ describe("PluginManager", () => {
     expect(typeof context.registerSlideType).toBe("function");
     expect(typeof context.registerSlideResolver).toBe("function");
     expect(typeof context.registerEditor).toBe("function");
+    expect(typeof context.registerViewTemplate).toBe("function");
     expect(typeof context.getDB).toBe("function");
     expect(typeof context.getThemeEngine).toBe("function");
     expect(context.getDB() === connection.db).toBe(true);
@@ -128,6 +130,11 @@ describe("PluginManager", () => {
           id: "custom-slide-editor",
           label: "Custom Slide Editor"
         });
+        context.registerViewTemplate({
+          id: "custom-stage",
+          name: "Custom Stage",
+          render: () => "<div>stage</div>"
+        });
       },
       destroy() {
         // no-op
@@ -138,9 +145,13 @@ describe("PluginManager", () => {
 
     const slideType = manager.getSlideType("custom-slide");
     const editor = manager.getEditor("custom-slide");
+    const viewTemplate = manager.getViewTemplate("custom-stage");
 
     expect(slideType?.type.label).toBe("Custom Slide");
     expect(slideType?.pluginName).toBe("custom-slides");
+    expect(editor?.pluginName).toBe("custom-slides");
+    expect(viewTemplate?.pluginName).toBe("custom-slides");
+    expect(viewTemplate?.template.name).toBe("Custom Stage");
     const resolver = manager.getSlideResolver("custom-slide");
     expect(resolver?.pluginName).toBe("custom-slides");
 
@@ -288,6 +299,47 @@ describe("PluginManager", () => {
     );
   });
 
+  test("rejects duplicate view template registration", async () => {
+    const manager = new PluginManager({
+      db: {},
+      themeEngine: { resolveTheme: async () => baseTheme }
+    });
+
+    const template: ViewTemplate = {
+      id: "stage-monitor",
+      name: "Stage Monitor",
+      render: () => "<div>template</div>"
+    };
+
+    const pluginA: Plugin = {
+      name: "plugin-a",
+      version: "1.0.0",
+      initialize(context) {
+        context.registerViewTemplate(template);
+      },
+      destroy() {
+        // no-op
+      }
+    };
+
+    const pluginB: Plugin = {
+      name: "plugin-b",
+      version: "1.0.0",
+      initialize(context) {
+        context.registerViewTemplate(template);
+      },
+      destroy() {
+        // no-op
+      }
+    };
+
+    await manager.registerPlugin(pluginA);
+
+    await expect(manager.registerPlugin(pluginB)).rejects.toThrow(
+      'View template "stage-monitor" is already registered'
+    );
+  });
+
   test("calls destroy on unload and cleans up plugin resources", async () => {
     const manager = new PluginManager({
       db: {},
@@ -312,6 +364,11 @@ describe("PluginManager", () => {
           id: "lifecycle-editor",
           label: "Lifecycle Editor"
         });
+        context.registerViewTemplate({
+          id: "lifecycle-stage",
+          name: "Lifecycle Stage",
+          render: () => "<div>lifecycle</div>"
+        });
       },
       destroy() {
         destroyCalled += 1;
@@ -323,6 +380,7 @@ describe("PluginManager", () => {
     expect(manager.getSlideType("lifecycle-slide")).toBeDefined();
     expect(manager.getSlideResolver("lifecycle-slide")).toBeDefined();
     expect(manager.getEditor("lifecycle-slide")).toBeDefined();
+    expect(manager.getViewTemplate("lifecycle-stage")).toBeDefined();
 
     await manager.unloadPlugin("lifecycle-plugin");
 
@@ -331,6 +389,7 @@ describe("PluginManager", () => {
     expect(manager.getSlideType("lifecycle-slide")).toBeUndefined();
     expect(manager.getSlideResolver("lifecycle-slide")).toBeUndefined();
     expect(manager.getEditor("lifecycle-slide")).toBeUndefined();
+    expect(manager.getViewTemplate("lifecycle-stage")).toBeUndefined();
   });
 
   test("unloadAll destroys every registered plugin", async () => {
