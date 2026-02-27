@@ -17,6 +17,7 @@ import { createServiceRoutes } from "./services/routes";
 import { createInMemoryServiceStore, type ServiceStore } from "./services/store";
 import { createLiveEngine, type LiveEngine } from "./live/live-engine";
 import { createLiveRoutes } from "./live/routes";
+import { createScreenRoutes } from "./screens/routes";
 import { createInMemoryCustomSlidesStore, type CustomSlidesStore } from "./plugins/custom-slides-store";
 import { createInMemorySongsStore, type SongsStore } from "./plugins/songs-store";
 import { createInMemoryImagesStore, type ImagesStore } from "./plugins/images-store";
@@ -241,6 +242,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
     })
   );
   app.route("/api/live", createLiveRoutes({ liveEngine, syncEngine }));
+  app.route("/api/screens", createScreenRoutes({ syncEngine }));
   app.put("/api/settings/transition", async (c) => {
     const payload = await c.req.json().catch(() => null);
 

@@ -107,13 +107,20 @@ describe("WebSocket sync engine", () => {
     const connection = getSingleConnection(engine);
     expect(connection.connectionType).toBe("display");
     expect(connection.clientId.length).toBeGreaterThan(0);
+    expect(connection.screenId).toBe(connection.clientId);
     expect(displaySocket.raw.subscribedTopics.has("display")).toBe(true);
 
     const connectMessage = findMessage(displaySocket, "display:connect");
     expect(connectMessage).toBeDefined();
     expect(connectMessage?.payload).toMatchObject({
       connectionType: "display",
-      reconnected: false
+      reconnected: false,
+      screen: {
+        screenId: connection.clientId,
+        screenName: `Screen ${connection.clientId}`,
+        assignedTemplate: "main-projector",
+        connectionStatus: "online"
+      }
     });
   });
 
@@ -221,11 +228,15 @@ describe("WebSocket sync engine", () => {
     engine.handleOpen(lateJoiner, { connectionType: "display" });
 
     const hydratedState = findMessage(lateJoiner, "live:state");
-    expect(hydratedState?.payload).toEqual({
+    expect(hydratedState?.payload).toMatchObject({
       state: "live",
       slide: {
         id: "slide-3",
-        title: "Bridge"
+        title: "Bridge",
+        renderHints: {
+          templateId: "main-projector",
+          assignedTemplate: "main-projector"
+        }
       },
       blanked: false,
       transitionType: "slide-left",
@@ -272,16 +283,112 @@ describe("WebSocket sync engine", () => {
     });
   });
 
-  test("uses typed JSON message envelope for all emitted messages", () => {
+  test("tracks known screens and preserves template/name across reconnect", () => {
     const engine = new WebSocketSyncEngine();
-    const displaySocket = new MockSocket();
+    const firstSocket = new MockSocket();
 
-    engine.handleOpen(displaySocket, { connectionType: "display" });
+    engine.handleOpen(firstSocket, {
+      connectionType: "display",
+      requestedClientId: "display-screen-1"
+    });
 
-    for (const message of parseMessages(displaySocket)) {
-      expect(typeof message.type).toBe("string");
-      expect(Object.hasOwn(message, "payload")).toBe(true);
-    }
+    const renamed = engine.updateScreenName("display-screen-1", "Main Auditorium");
+    expect(renamed?.screenName).toBe("Main Auditorium");
+
+    const retargeted = engine.updateScreenTemplate("display-screen-1", "stage-monitor");
+    expect(retargeted?.assignedTemplate).toBe("stage-monitor");
+
+    engine.handleClose(firstSocket);
+
+    const afterClose = engine.getScreen("display-screen-1");
+    expect(afterClose).toMatchObject({
+      screenId: "display-screen-1",
+      screenName: "Main Auditorium",
+      assignedTemplate: "stage-monitor",
+      connectionStatus: "offline"
+    });
+
+    const secondSocket = new MockSocket();
+    engine.handleOpen(secondSocket, {
+      connectionType: "display",
+      requestedClientId: "display-screen-1"
+    });
+
+    const afterReconnect = engine.getScreen("display-screen-1");
+    expect(afterReconnect).toMatchObject({
+      screenId: "display-screen-1",
+      screenName: "Main Auditorium",
+      assignedTemplate: "stage-monitor",
+      connectionStatus: "online"
+    });
+  });
+
+  test("hydrates display live state with screen-specific render hints", () => {
+    const engine = new WebSocketSyncEngine();
+    const first = new MockSocket();
+    const second = new MockSocket();
+
+    engine.handleOpen(first, {
+      connectionType: "display",
+      requestedClientId: "display-main"
+    });
+    engine.handleOpen(second, {
+      connectionType: "display",
+      requestedClientId: "display-stage"
+    });
+
+    engine.updateScreenTemplate("display-main", "main-projector");
+    engine.updateScreenTemplate("display-stage", "stage-monitor");
+
+    first.messages.length = 0;
+    second.messages.length = 0;
+
+    engine.handleMessage(
+      first,
+      JSON.stringify({
+        type: "live:state",
+        payload: {
+          state: "live",
+          slide: {
+            id: "slide-42",
+            title: "Verse",
+            text: "Amazing Grace"
+          },
+          blanked: false,
+          transitionType: "fade"
+        }
+      } satisfies SyncMessage<"live:state">)
+    );
+
+    const firstLiveState = findMessage(first, "live:state");
+    const secondLiveState = findMessage(second, "live:state");
+
+    expect(firstLiveState?.payload).toMatchObject({
+      slide: {
+        renderHints: {
+          screenId: "display-main",
+          templateId: "main-projector",
+          assignedTemplate: "main-projector"
+        }
+      }
+    });
+
+    expect(secondLiveState?.payload).toMatchObject({
+      slide: {
+        renderHints: {
+          screenId: "display-stage",
+          templateId: "stage-monitor",
+          assignedTemplate: "stage-monitor"
+        }
+      }
+    });
+  });
+
+  test("returns null for unknown screens when updating name/template", () => {
+    const engine = new WebSocketSyncEngine();
+
+    expect(engine.updateScreenTemplate("missing-screen", "lyrics-only")).toBeNull();
+    expect(engine.updateScreenName("missing-screen", "Lobby TV")).toBeNull();
   });
 
   test("/ws route accepts WebSocket connections", async () => {

@@ -88,6 +88,17 @@ describe("control-panel shell page", () => {
   } = {
     media: []
   };
+  let screensPayload: {
+    screens: Array<{
+      screenId: string;
+      screenName: string;
+      assignedTemplate: string;
+      connectionStatus: "online" | "offline";
+      clientId: string | null;
+    }>;
+  } = {
+    screens: []
+  };
 
   beforeEach(() => {
     MockWebSocket.instances = [];
@@ -110,6 +121,9 @@ describe("control-panel shell page", () => {
     };
     mediaPayload = {
       media: []
+    };
+    screensPayload = {
+      screens: []
     };
 
     fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -587,6 +601,75 @@ describe("control-panel shell page", () => {
         );
       }
 
+      if (url.endsWith("/api/screens") && method === "GET") {
+        return new Response(JSON.stringify(screensPayload), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+
+      if (url.includes("/api/screens/") && url.endsWith("/template") && method === "PUT") {
+        const screenId = url.split("/")[3] ?? "";
+        const bodyText = typeof init?.body === "string" ? init.body : "{}";
+        const body = JSON.parse(bodyText) as { assignedTemplate?: string };
+
+        screensPayload = {
+          screens: screensPayload.screens.map((screen) =>
+            screen.screenId === screenId
+              ? {
+                  ...screen,
+                  assignedTemplate: body.assignedTemplate ?? screen.assignedTemplate
+                }
+              : screen
+          )
+        };
+
+        const updated = screensPayload.screens.find((screen) => screen.screenId === screenId);
+
+        if (!updated) {
+          return new Response(JSON.stringify({ error: "Screen not found" }), {
+            status: 404,
+            headers: { "content-type": "application/json" }
+          });
+        }
+
+        return new Response(JSON.stringify(updated), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+
+      if (url.includes("/api/screens/") && url.endsWith("/name") && method === "PUT") {
+        const screenId = url.split("/")[3] ?? "";
+        const bodyText = typeof init?.body === "string" ? init.body : "{}";
+        const body = JSON.parse(bodyText) as { screenName?: string };
+
+        screensPayload = {
+          screens: screensPayload.screens.map((screen) =>
+            screen.screenId === screenId
+              ? {
+                  ...screen,
+                  screenName: body.screenName ?? screen.screenName
+                }
+              : screen
+          )
+        };
+
+        const updated = screensPayload.screens.find((screen) => screen.screenId === screenId);
+
+        if (!updated) {
+          return new Response(JSON.stringify({ error: "Screen not found" }), {
+            status: 404,
+            headers: { "content-type": "application/json" }
+          });
+        }
+
+        return new Response(JSON.stringify(updated), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+
       if (url.endsWith("/api/themes") && method === "POST") {
         themesList = [...themesList, { id: "2", name: "New Theme" }];
 
@@ -698,6 +781,18 @@ describe("control-panel shell page", () => {
   });
 
   test("renders shell regions and establishes websocket connection", async () => {
+    screensPayload = {
+      screens: [
+        {
+          screenId: "display-main",
+          screenName: "Main Projector",
+          assignedTemplate: "main-projector",
+          connectionStatus: "online",
+          clientId: "display-main"
+        }
+      ]
+    };
+
     render(Page);
 
     expect(screen.getByText("Worship Presenter")).toBeInTheDocument();
@@ -708,6 +803,9 @@ describe("control-panel shell page", () => {
     await waitFor(() => {
       expect(screen.getByRole("tab", { name: "Custom Slides" })).toBeInTheDocument();
       expect(screen.getByText(/WebSocket: Connected/i)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Screen Management" })).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Screen name display-main" })).toHaveValue("Main Projector");
+      expect(screen.getByText("online")).toBeInTheDocument();
     });
 
     expect(MockWebSocket.instances).toHaveLength(1);
@@ -1013,6 +1111,108 @@ describe("control-panel shell page", () => {
       expect(playCalled).toBe(true);
       expect(pauseCalled).toBe(true);
       expect(stopCalled).toBe(true);
+    });
+  });
+
+  test("screen management updates template and name via API", async () => {
+    screensPayload = {
+      screens: [
+        {
+          screenId: "display-stage",
+          screenName: "Stage Right",
+          assignedTemplate: "main-projector",
+          connectionStatus: "online",
+          clientId: "display-stage"
+        }
+      ]
+    };
+
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByRole("textbox", { name: "Screen name display-stage" })).toHaveValue("Stage Right");
+    });
+
+    const templateSelect = screen.getByRole("combobox", { name: "Template for Stage Right" });
+    await fireEvent.change(templateSelect, { target: { value: "lyrics-only" } });
+
+    await waitFor(() => {
+      const templateCall = fetchMock.mock.calls.find((call) => String(call[0]) === "/api/screens/display-stage/template");
+      expect(templateCall).toBeDefined();
+      expect(screen.getByText("Screen template updated.")).toBeInTheDocument();
+    });
+
+    const nameInput = screen.getByLabelText("Screen name display-stage");
+    await fireEvent.input(nameInput, { target: { value: "Stage Monitor" } });
+    await fireEvent.blur(nameInput);
+
+    await waitFor(() => {
+      const nameCall = fetchMock.mock.calls.find((call) => String(call[0]) === "/api/screens/display-stage/name");
+      expect(nameCall).toBeDefined();
+      expect(screen.getByText("Screen renamed.")).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Screen name display-stage" })).toHaveValue("Stage Monitor");
+    });
+  });
+
+  test("screen list refreshes when display connect/disconnect websocket events arrive", async () => {
+    screensPayload = {
+      screens: []
+    };
+
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/No display screens yet/i)).toBeInTheDocument();
+    });
+
+    screensPayload = {
+      screens: [
+        {
+          screenId: "display-foyer",
+          screenName: "Foyer TV",
+          assignedTemplate: "lyrics-only",
+          connectionStatus: "online",
+          clientId: "display-foyer"
+        }
+      ]
+    };
+
+    MockWebSocket.instances[0]?.emitMessage({
+      type: "display:connect",
+      payload: {
+        clientId: "display-foyer",
+        connectionType: "display",
+        reconnected: false
+      }
+    } as SyncMessage<"display:connect">);
+
+    await waitFor(() => {
+      expect(screen.getByRole("textbox", { name: "Screen name display-foyer" })).toHaveValue("Foyer TV");
+      expect(screen.getByText("online")).toBeInTheDocument();
+    });
+
+    screensPayload = {
+      screens: [
+        {
+          screenId: "display-foyer",
+          screenName: "Foyer TV",
+          assignedTemplate: "lyrics-only",
+          connectionStatus: "offline",
+          clientId: null
+        }
+      ]
+    };
+
+    MockWebSocket.instances[0]?.emitMessage({
+      type: "display:disconnect",
+      payload: {
+        clientId: "display-foyer",
+        connectionType: "display"
+      }
+    } as SyncMessage<"display:disconnect">);
+
+    await waitFor(() => {
+      expect(screen.getByText("offline")).toBeInTheDocument();
     });
   });
 

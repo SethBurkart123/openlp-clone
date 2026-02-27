@@ -1,6 +1,7 @@
 export type BackgroundType = "solid" | "gradient" | "image";
 export type TextAlign = "left" | "center" | "right";
 export type ConnectionType = "display" | "control";
+export type ScreenConnectionStatus = "online" | "offline";
 
 export enum TransitionType {
   Cut = "cut",
@@ -299,11 +300,23 @@ export interface DisplayConnectPayload {
   clientId: string;
   connectionType: ConnectionType;
   reconnected: boolean;
+  screen?: {
+    screenId: string;
+    screenName: string;
+    assignedTemplate: string;
+    connectionStatus: ScreenConnectionStatus;
+  };
 }
 
 export interface DisplayDisconnectPayload {
   clientId: string;
   connectionType: ConnectionType;
+  screen?: {
+    screenId: string;
+    screenName: string;
+    assignedTemplate: string;
+    connectionStatus: ScreenConnectionStatus;
+  };
 }
 
 export interface SlideTransitionPayload {

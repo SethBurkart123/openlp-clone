@@ -1,0 +1,88 @@
+import { describe, expect, test, vi } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/svelte";
+import ScreenManagementPanel from "./ScreenManagementPanel.svelte";
+import type { ScreenSummary } from "$lib/types";
+
+const templateOptions = [
+  { id: "main-projector", label: "Main Projector" },
+  { id: "stage-monitor", label: "Stage Monitor" },
+  { id: "lyrics-only", label: "Lyrics Only" }
+];
+
+const sampleScreens: ScreenSummary[] = [
+  {
+    screenId: "display-main",
+    screenName: "Main Projector",
+    assignedTemplate: "main-projector",
+    connectionStatus: "online",
+    clientId: "display-main"
+  },
+  {
+    screenId: "display-stage",
+    screenName: "Stage Display",
+    assignedTemplate: "stage-monitor",
+    connectionStatus: "offline",
+    clientId: null
+  }
+];
+
+describe("ScreenManagementPanel", () => {
+  test("renders screen rows with status and template controls", () => {
+    render(ScreenManagementPanel, {
+      props: {
+        screens: sampleScreens,
+        templates: templateOptions
+      }
+    });
+
+    expect(screen.getByRole("textbox", { name: "Screen name display-main" })).toHaveValue("Main Projector");
+    expect(screen.getByRole("textbox", { name: "Screen name display-stage" })).toHaveValue("Stage Display");
+    expect(screen.getByText("online")).toBeInTheDocument();
+    expect(screen.getByText("offline")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Template for Main Projector" })).toBeInTheDocument();
+  });
+
+  test("invokes template change and rename callbacks", async () => {
+    const onTemplateChange = vi.fn();
+    const onRename = vi.fn();
+
+    render(ScreenManagementPanel, {
+      props: {
+        screens: sampleScreens,
+        templates: templateOptions,
+        onTemplateChange,
+        onRename
+      }
+    });
+
+    const templateSelect = screen.getByRole("combobox", { name: "Template for Main Projector" });
+    await fireEvent.change(templateSelect, { target: { value: "lyrics-only" } });
+
+    const nameInput = screen.getByLabelText("Screen name display-main");
+    await fireEvent.input(nameInput, { target: { value: "Sanctuary LED" } });
+    await fireEvent.blur(nameInput);
+
+    expect(onTemplateChange).toHaveBeenCalledWith("display-main", "lyrics-only");
+    expect(onRename).toHaveBeenCalledWith("display-main", "Sanctuary LED");
+  });
+
+  test("does not invoke rename callback for unchanged or blank names", async () => {
+    const onRename = vi.fn();
+
+    render(ScreenManagementPanel, {
+      props: {
+        screens: sampleScreens,
+        templates: templateOptions,
+        onRename
+      }
+    });
+
+    const nameInput = screen.getByLabelText("Screen name display-stage");
+
+    await fireEvent.blur(nameInput);
+    await fireEvent.input(nameInput, { target: { value: "   " } });
+    await fireEvent.blur(nameInput);
+
+    expect(onRename).not.toHaveBeenCalled();
+  });
+});

@@ -4,6 +4,7 @@ import type {
   DisplayConnectPayload,
   DisplayDisconnectPayload,
   LiveStatePayload,
+  ScreenConnectionStatus,
   SyncMessage,
   SyncTypedMessage
 } from "@worship-presenter/core";
@@ -64,6 +65,17 @@ const toTopic = (connectionType: ConnectionType): SyncTopic => {
 const encodeMessage = (message: SyncMessage): string => JSON.stringify(message);
 
 const createClientId = (): string => `client_${crypto.randomUUID()}`;
+const defaultScreenName = (screenId: string): string => `Screen ${screenId}`;
+
+const parseScreenIdFromClientId = (clientId: string): string => {
+  const trimmed = clientId.trim();
+
+  if (trimmed.length === 0) {
+    return createClientId();
+  }
+
+  return trimmed;
+};
 
 export interface SyncSocket {
   send(data: string | ArrayBuffer | Uint8Array): void;
@@ -79,24 +91,35 @@ export interface ConnectionMeta {
   requestedClientId?: string;
 }
 
+export interface ScreenRecord {
+  screenId: string;
+  screenName: string;
+  assignedTemplate: string;
+  connectionStatus: ScreenConnectionStatus;
+  clientId: string | null;
+}
+
 interface ActiveConnection {
   clientId: string;
   connectionType: ConnectionType;
   socket: SyncSocket;
   socketKey: object;
   topic: SyncTopic;
+  screenId: string | null;
 }
 
 export interface TrackedConnection {
   clientId: string;
   connectionType: ConnectionType;
   topic: SyncTopic;
+  screenId: string | null;
 }
 
 export class WebSocketSyncEngine {
   private readonly connectionsByKey = new Map<object, ActiveConnection>();
   private readonly socketsByTopic = new Map<SyncTopic, Set<object>>();
   private readonly knownClientIds = new Set<string>();
+  private readonly knownScreens = new Map<string, ScreenRecord>();
   private liveState: LiveStatePayload = INITIAL_LIVE_STATE;
 
   public handleOpen(socket: SyncSocket, meta: ConnectionMeta): TrackedConnection {
@@ -107,13 +130,15 @@ export class WebSocketSyncEngine {
 
     const topic = toTopic(meta.connectionType);
     const socketKey = this.getSocketKey(socket);
+    const screenRecord = this.syncScreenOnConnect(meta.connectionType, clientId);
 
     const connection: ActiveConnection = {
       clientId,
       connectionType: meta.connectionType,
       socket,
       socketKey,
-      topic
+      topic,
+      screenId: screenRecord?.screenId ?? null
     };
 
     this.connectionsByKey.set(socketKey, connection);
@@ -127,7 +152,17 @@ export class WebSocketSyncEngine {
     const connectPayload: DisplayConnectPayload = {
       clientId,
       connectionType: meta.connectionType,
-      reconnected
+      reconnected,
+      ...(screenRecord
+        ? {
+            screen: {
+              screenId: screenRecord.screenId,
+              screenName: screenRecord.screenName,
+              assignedTemplate: screenRecord.assignedTemplate,
+              connectionStatus: screenRecord.connectionStatus
+            }
+          }
+        : {})
     };
 
     this.sendToSocket(socket, {
@@ -137,13 +172,14 @@ export class WebSocketSyncEngine {
 
     this.sendToSocket(socket, {
       type: "live:state",
-      payload: this.liveState
+      payload: this.buildLiveStateForConnection(connection)
     });
 
     return {
       clientId,
       connectionType: meta.connectionType,
-      topic
+      topic,
+      screenId: connection.screenId
     };
   }
 
@@ -214,9 +250,21 @@ export class WebSocketSyncEngine {
 
     socket.raw?.unsubscribe?.(connection.topic);
 
+    const screenRecord = this.syncScreenOnDisconnect(connection);
+
     const disconnectPayload: DisplayDisconnectPayload = {
       clientId: connection.clientId,
-      connectionType: connection.connectionType
+      connectionType: connection.connectionType,
+      ...(screenRecord
+        ? {
+            screen: {
+              screenId: screenRecord.screenId,
+              screenName: screenRecord.screenName,
+              assignedTemplate: screenRecord.assignedTemplate,
+              connectionStatus: screenRecord.connectionStatus
+            }
+          }
+        : {})
     };
 
     this.broadcastToTopic(connection.topic, {
@@ -227,7 +275,8 @@ export class WebSocketSyncEngine {
     return {
       clientId: connection.clientId,
       connectionType: connection.connectionType,
-      topic: connection.topic
+      topic: connection.topic,
+      screenId: connection.screenId
     };
   }
 
@@ -243,8 +292,181 @@ export class WebSocketSyncEngine {
     return [...this.connectionsByKey.values()].map((connection) => ({
       clientId: connection.clientId,
       connectionType: connection.connectionType,
-      topic: connection.topic
+      topic: connection.topic,
+      screenId: connection.screenId
     }));
+  }
+
+  public getScreens(): ScreenRecord[] {
+    return [...this.knownScreens.values()].map((screen) => ({ ...screen }));
+  }
+
+  public getScreen(screenId: string): ScreenRecord | null {
+    const existing = this.knownScreens.get(screenId);
+    return existing ? { ...existing } : null;
+  }
+
+  public updateScreenTemplate(screenId: string, assignedTemplate: string): ScreenRecord | null {
+    const existing = this.knownScreens.get(screenId);
+
+    if (!existing) {
+      return null;
+    }
+
+    const normalizedTemplate = assignedTemplate.trim();
+
+    if (normalizedTemplate.length === 0) {
+      return null;
+    }
+
+    const updated: ScreenRecord = {
+      ...existing,
+      assignedTemplate: normalizedTemplate
+    };
+
+    this.knownScreens.set(screenId, updated);
+    this.pushLiveStateToScreen(updated.screenId);
+    return { ...updated };
+  }
+
+  public updateScreenName(screenId: string, screenName: string): ScreenRecord | null {
+    const existing = this.knownScreens.get(screenId);
+
+    if (!existing) {
+      return null;
+    }
+
+    const normalizedName = screenName.trim();
+
+    if (normalizedName.length === 0) {
+      return null;
+    }
+
+    const updated: ScreenRecord = {
+      ...existing,
+      screenName: normalizedName
+    };
+
+    this.knownScreens.set(screenId, updated);
+    this.pushLiveStateToScreen(updated.screenId);
+    return { ...updated };
+  }
+
+  private syncScreenOnConnect(connectionType: ConnectionType, clientId: string): ScreenRecord | null {
+    if (connectionType !== "display") {
+      return null;
+    }
+
+    const screenId = parseScreenIdFromClientId(clientId);
+    const existing = this.knownScreens.get(screenId);
+
+    const activeConnection = [...this.connectionsByKey.values()].find(
+      (candidate) => candidate.connectionType === "display" && candidate.screenId === screenId
+    );
+
+    const next: ScreenRecord = {
+      screenId,
+      screenName: existing?.screenName ?? defaultScreenName(screenId),
+      assignedTemplate: existing?.assignedTemplate ?? "main-projector",
+      connectionStatus: "online",
+      clientId
+    };
+
+    this.knownScreens.set(screenId, next);
+
+    if (activeConnection) {
+      activeConnection.screenId = screenId;
+      activeConnection.clientId = clientId;
+    }
+
+    return { ...next };
+  }
+
+  private syncScreenOnDisconnect(connection: ActiveConnection): ScreenRecord | null {
+    if (connection.connectionType !== "display" || !connection.screenId) {
+      return null;
+    }
+
+    const existing = this.knownScreens.get(connection.screenId);
+
+    if (!existing) {
+      return null;
+    }
+
+    const activeConnection = [...this.connectionsByKey.values()].find(
+      (candidate) =>
+        candidate.connectionType === "display" &&
+        candidate.screenId === connection.screenId &&
+        candidate.socketKey !== connection.socketKey
+    );
+
+    const next: ScreenRecord = {
+      ...existing,
+      connectionStatus: activeConnection ? "online" : "offline",
+      clientId: activeConnection?.clientId ?? null
+    };
+
+    this.knownScreens.set(connection.screenId, next);
+    return { ...next };
+  }
+
+  private attachRenderHints(slidePayload: unknown, screen: ScreenRecord): unknown {
+    if (!isObjectRecord(slidePayload)) {
+      return slidePayload;
+    }
+
+    const existingHints = isObjectRecord(slidePayload.renderHints)
+      ? (slidePayload.renderHints as Record<string, unknown>)
+      : {};
+
+    return {
+      ...slidePayload,
+      renderHints: {
+        ...existingHints,
+        screenId: screen.screenId,
+        screenName: screen.screenName,
+        templateId: screen.assignedTemplate,
+        assignedTemplate: screen.assignedTemplate
+      }
+    };
+  }
+
+  private buildLiveStateForConnection(connection: ActiveConnection): LiveStatePayload {
+    if (connection.connectionType !== "display" || !connection.screenId) {
+      return this.liveState;
+    }
+
+    const screen = this.knownScreens.get(connection.screenId);
+
+    if (!screen) {
+      return this.liveState;
+    }
+
+    const base: LiveStatePayload = {
+      ...this.liveState,
+      slide: this.attachRenderHints(this.liveState.slide, screen)
+    };
+
+    if (Object.hasOwn(this.liveState, "nextSlide")) {
+      base.nextSlide = this.attachRenderHints(this.liveState.nextSlide, screen);
+    }
+
+    return base;
+  }
+
+  private pushLiveStateToScreen(screenId: string): void {
+    for (const connection of this.connectionsByKey.values()) {
+      if (connection.connectionType !== "display" || connection.screenId !== screenId) {
+        continue;
+      }
+
+      const message: SyncTypedMessage<"live:state"> = {
+        type: "live:state",
+        payload: this.buildLiveStateForConnection(connection)
+      };
+
+      this.sendToSocket(connection.socket, message);
+    }
   }
 
   private getSocketKey(socket: SyncSocket): object {
@@ -269,6 +491,30 @@ export class WebSocketSyncEngine {
     const socketKeys = this.socketsByTopic.get(topic);
 
     if (!socketKeys || socketKeys.size === 0) {
+      return;
+    }
+
+    if (topic === DISPLAY_TOPIC && message.type === "live:state") {
+      for (const socketKey of socketKeys) {
+        const connection = this.connectionsByKey.get(socketKey);
+
+        if (!connection) {
+          continue;
+        }
+
+        const payload =
+          connection.connectionType === "display"
+            ? this.buildLiveStateForConnection(connection)
+            : this.liveState;
+
+        const liveStateMessage: SyncTypedMessage<"live:state"> = {
+          type: "live:state",
+          payload
+        };
+
+        this.sendToSocket(connection.socket, liveStateMessage);
+      }
+
       return;
     }
 

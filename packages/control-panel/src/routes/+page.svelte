@@ -3,6 +3,7 @@
   import TopNav from "$lib/components/TopNav.svelte";
   import LibraryPanel from "$lib/components/LibraryPanel.svelte";
   import ServiceBuilder from "$lib/components/ServiceBuilder.svelte";
+  import ScreenManagementPanel from "$lib/components/ScreenManagementPanel.svelte";
   import PreviewPane from "$lib/components/PreviewPane.svelte";
   import LiveControls from "$lib/components/LiveControls.svelte";
   import CustomSlidesEditor from "$lib/components/CustomSlidesEditor.svelte";
@@ -16,11 +17,13 @@
     ImageGroupSummary,
     LibraryItemSummary,
     PluginSummary,
+    ScreenSummary,
     ServiceItemSummary,
     ServiceSummary,
     ServiceWithItems,
     ThemeDetail,
-    ThemeSummary
+    ThemeSummary,
+    ViewTemplateOption
   } from "$lib/types";
 
   const pluginEndpoint = "/api/plugins";
@@ -31,12 +34,18 @@
   const themesEndpoint = "/api/themes";
   const servicesEndpoint = "/api/services";
   const liveEndpoint = "/api/live";
+  const screensEndpoint = "/api/screens";
   const transitionSettingsEndpoint = "/api/settings/transition";
   const reconnectDelayMs = 1_500;
   const customSlidesPluginId = "custom-slides";
   const songsPluginId = "songs";
   const imagesPluginId = "images";
   const mediaPluginId = "media";
+  const builtInViewTemplates: ViewTemplateOption[] = [
+    { id: "main-projector", label: "Main Projector" },
+    { id: "stage-monitor", label: "Stage Monitor" },
+    { id: "lyrics-only", label: "Lyrics Only" }
+  ];
   const songSectionTypeOrder: SongSectionType[] = ["verse", "chorus", "bridge", "pre-chorus", "tag", "intro", "outro"];
 
   const initialLiveState: ControlLiveState = {
@@ -280,6 +289,10 @@
   let serviceItems = $state<ServiceItemSummary[]>([]);
   let selectedServiceItemId = $state<string | null>(null);
 
+  let screens = $state<ScreenSummary[]>([]);
+  let updatingScreenTemplateId = $state<string | null>(null);
+  let renamingScreenId = $state<string | null>(null);
+
   let isCreatingService = $state(false);
   let addingContentId = $state<string | null>(null);
   let removingServiceItemId = $state<string | null>(null);
@@ -304,6 +317,41 @@
   let reconnectTimer = $state<ReturnType<typeof setTimeout> | null>(null);
   let transitionUpdating = $state(false);
   let mediaPlaybackUpdating = $state(false);
+
+  const parseScreenSummary = (value: unknown): ScreenSummary | null => {
+    if (typeof value !== "object" || value === null) {
+      return null;
+    }
+
+    const candidate = value as Record<string, unknown>;
+    const screenId = typeof candidate.screenId === "string" ? candidate.screenId.trim() : "";
+    const screenName = typeof candidate.screenName === "string" ? candidate.screenName.trim() : "";
+    const assignedTemplate = typeof candidate.assignedTemplate === "string" ? candidate.assignedTemplate.trim() : "";
+    const connectionStatus = candidate.connectionStatus;
+
+    if (
+      screenId.length === 0 ||
+      screenName.length === 0 ||
+      assignedTemplate.length === 0 ||
+      (connectionStatus !== "online" && connectionStatus !== "offline")
+    ) {
+      return null;
+    }
+
+    const clientId = typeof candidate.clientId === "string" ? candidate.clientId : candidate.clientId === null ? null : null;
+
+    return {
+      screenId,
+      screenName,
+      assignedTemplate,
+      connectionStatus,
+      clientId
+    };
+  };
+
+  const sortScreens = (items: ScreenSummary[]): ScreenSummary[] => {
+    return [...items].sort((left, right) => left.screenName.localeCompare(right.screenName, undefined, { sensitivity: "base" }));
+  };
 
   const getOrCreateControlClientId = (): string => {
     const storageKey = "worship-presenter.control-client-id";
@@ -3422,6 +3470,138 @@
     await confirmDeleteTheme(pendingAction.themeId, pendingAction.title);
   };
 
+  const loadScreens = async (options: { surfaceErrors?: boolean } = {}): Promise<boolean> => {
+    const { surfaceErrors = false } = options;
+
+    try {
+      const response = await fetch(screensEndpoint, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to load screens (${response.status})`);
+      }
+
+      const payload = (await readJsonSafely(response)) as { screens?: unknown[] } | null;
+      const parsedScreens = Array.isArray(payload?.screens)
+        ? payload.screens.map((entry) => parseScreenSummary(entry)).filter((entry): entry is ScreenSummary => entry !== null)
+        : [];
+
+      screens = sortScreens(parsedScreens);
+      return true;
+    } catch (error) {
+      if (surfaceErrors) {
+        serviceMessage = error instanceof Error ? error.message : "Could not load screens.";
+      }
+
+      return false;
+    }
+  };
+
+  const updateScreenTemplate = async (screenId: string, templateId: string) => {
+    if (updatingScreenTemplateId) {
+      return;
+    }
+
+    const previousScreens = screens;
+    updatingScreenTemplateId = screenId;
+
+    screens = sortScreens(
+      screens.map((screen) =>
+        screen.screenId === screenId
+          ? {
+              ...screen,
+              assignedTemplate: templateId
+            }
+          : screen
+      )
+    );
+
+    try {
+      const response = await fetch(`${screensEndpoint}/${encodeURIComponent(screenId)}/template`, {
+        method: "PUT",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          assignedTemplate: templateId
+        })
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to update screen template (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const payload = parseScreenSummary(await readJsonSafely(response));
+
+      if (payload) {
+        screens = sortScreens(screens.map((screen) => (screen.screenId === payload.screenId ? payload : screen)));
+      }
+
+      serviceMessage = "Screen template updated.";
+    } catch (error) {
+      screens = previousScreens;
+      serviceMessage = error instanceof Error ? error.message : "Could not update screen template.";
+    } finally {
+      updatingScreenTemplateId = null;
+    }
+  };
+
+  const renameScreen = async (screenId: string, nextName: string) => {
+    if (renamingScreenId) {
+      return;
+    }
+
+    const previousScreens = screens;
+    renamingScreenId = screenId;
+
+    screens = sortScreens(
+      screens.map((screen) =>
+        screen.screenId === screenId
+          ? {
+              ...screen,
+              screenName: nextName
+            }
+          : screen
+      )
+    );
+
+    try {
+      const response = await fetch(`${screensEndpoint}/${encodeURIComponent(screenId)}/name`, {
+        method: "PUT",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          screenName: nextName
+        })
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to rename screen (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const payload = parseScreenSummary(await readJsonSafely(response));
+
+      if (payload) {
+        screens = sortScreens(screens.map((screen) => (screen.screenId === payload.screenId ? payload : screen)));
+      }
+
+      serviceMessage = "Screen renamed.";
+    } catch (error) {
+      screens = previousScreens;
+      serviceMessage = error instanceof Error ? error.message : "Could not rename screen.";
+    } finally {
+      renamingScreenId = null;
+    }
+  };
+
   const loadPlugins = async () => {
     try {
       const response = await fetch(pluginEndpoint, {
@@ -3609,6 +3789,12 @@
         if (nextState) {
           liveState = nextState;
         }
+
+        return;
+      }
+
+      if (parsed.type === "display:connect" || parsed.type === "display:disconnect") {
+        void loadScreens();
       }
     } catch {
       // Ignore malformed websocket frames
@@ -3671,7 +3857,7 @@
   };
 
   $effect(() => {
-    void Promise.all([loadPlugins(), loadThemes()]);
+    void Promise.all([loadPlugins(), loadThemes(), loadScreens()]);
     window.addEventListener("keydown", handleGlobalKeydown);
     connectWebSocket();
 
@@ -3972,6 +4158,15 @@
 
     <PreviewPane {liveState} />
 
+    <ScreenManagementPanel
+      {screens}
+      templates={builtInViewTemplates}
+      updatingTemplateScreenId={updatingScreenTemplateId}
+      {renamingScreenId}
+      onTemplateChange={updateScreenTemplate}
+      onRename={renameScreen}
+    />
+
     <LiveControls
       hasServiceItems={serviceItems.length > 0}
       isConnected={isConnected}
@@ -4257,6 +4452,7 @@
     grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas:
       "library service preview"
+      "screens screens screens"
       "controls controls controls";
     gap: 0.85rem;
     padding: 0.85rem;
@@ -4355,6 +4551,10 @@
     grid-area: preview;
   }
 
+  :global([aria-label="Screen management panel"]) {
+    grid-area: screens;
+  }
+
   :global([aria-label="Live controls panel"]) {
     grid-area: controls;
   }
@@ -4365,6 +4565,7 @@
       grid-template-areas:
         "library service"
         "preview preview"
+        "screens screens"
         "controls controls";
     }
   }
@@ -4376,6 +4577,7 @@
         "library"
         "service"
         "preview"
+        "screens"
         "controls";
     }
 
