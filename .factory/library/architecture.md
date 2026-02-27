@@ -35,5 +35,5 @@ Control Panel (SvelteKit)
 
 ## Media Transport Messaging Contract
 
-- Live media transport state changes are currently delivered through `live:state` WebSocket messages (with updated `mediaPlaybackState` in the payload), not dedicated `live:media:*` event types.
-- Display runtime transport behavior must therefore react to `live:state` payload changes for active media elements unless/ until a dedicated `live:media:*` publish path is implemented end-to-end.
+- Live media transport state changes are delivered through both `live:state` WebSocket messages (including `mediaPlaybackState` in payload) and dedicated `live:media:play|pause|stop` events emitted by server media transport routes.
+- Display runtime should consume dedicated `live:media:*` messages for imperative media element control, while also honoring `live:state` payload changes so late joiners and same-slide hydration remain consistent.

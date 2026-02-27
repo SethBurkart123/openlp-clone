@@ -1,0 +1,59 @@
+{
+  "milestone": "images-and-media",
+  "round": 2,
+  "status": "fail",
+  "validatorsRun": {
+    "test": {
+      "passed": true,
+      "command": "bun test",
+      "exitCode": 0
+    },
+    "typecheck": {
+      "passed": true,
+      "command": "bun run typecheck",
+      "exitCode": 0
+    },
+    "lint": {
+      "passed": true,
+      "command": "bun run lint",
+      "exitCode": 0
+    }
+  },
+  "reviewsSummary": {
+    "total": 2,
+    "passed": 1,
+    "failed": 1,
+    "failedFeatures": [
+      "fix-media-display-transport-sync"
+    ]
+  },
+  "blockingIssues": [
+    {
+      "featureId": "fix-media-display-transport-sync",
+      "severity": "blocking",
+      "description": "Display-side media transport handlers are wired to `live:media:*` messages that are not emitted by the server, and the fallback `live:state` path remains blocked by slide-id cache reuse for playback-state updates."
+    }
+  ],
+  "appliedUpdates": [
+    {
+      "target": "library",
+      "description": "Added media transport messaging contract notes to .factory/library/architecture.md clarifying that transport changes are currently delivered through `live:state` payload updates.",
+      "sourceFeature": "fix-media-display-transport-sync"
+    }
+  ],
+  "suggestedGuidanceUpdates": [
+    {
+      "target": "feature-worker skill",
+      "suggestion": "Add an explicit transport-integration checklist item requiring end-to-end producer/consumer event-name verification (server emission + client subscription) for WebSocket protocol changes.",
+      "evidence": "Review of fix-media-display-transport-sync found display handlers implemented for `live:media:*` while server continues to publish transport changes via `live:state`, leaving new handlers unreachable in runtime.",
+      "isSystemic": false
+    }
+  ],
+  "rejectedObservations": [
+    {
+      "observation": "feature-worker TDD strictness wording may be too rigid for fix-first workflows.",
+      "reason": "already-documented in .factory/validation/songs-and-persistence/scrutiny/synthesis.json; no additional evidence in this round warrants a duplicate recommendation"
+    }
+  ],
+  "previousRound": ".factory/validation/images-and-media/scrutiny/synthesis.round-1.json"
+}
