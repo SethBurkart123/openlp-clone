@@ -189,6 +189,7 @@
   let songsSaving = $state(false);
   let deletingSongId = $state<string | null>(null);
   let songsSearchQuery = $state("");
+  let songsSearchRequestSequence = 0;
 
   let currentService = $state<ServiceSummary | null>(null);
   let serviceItems = $state<ServiceItemSummary[]>([]);
@@ -442,6 +443,7 @@
     const { query = songsSearchQuery, surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
     const search = query.trim();
     const endpoint = search.length > 0 ? `${songsEndpoint}/search?q=${encodeURIComponent(search)}` : songsEndpoint;
+    const requestSequence = ++songsSearchRequestSequence;
 
     try {
       const response = await fetch(endpoint, {
@@ -459,18 +461,21 @@
       };
 
       const mapped = (payload.songs ?? []).map((song) => toSongLibraryItem(song));
-      applySongsLibraryItems(mapped);
+
+      if (requestSequence === songsSearchRequestSequence) {
+        applySongsLibraryItems(mapped);
+      }
 
       return {
         ok: true,
         items: mapped
       };
     } catch (error) {
-      if (!preserveExisting) {
+      if (requestSequence === songsSearchRequestSequence && !preserveExisting) {
         applySongsLibraryItems([]);
       }
 
-      if (surfaceErrors) {
+      if (requestSequence === songsSearchRequestSequence && surfaceErrors) {
         const message = error instanceof Error ? error.message : "Unknown error";
         serviceMessage = `${failureMessagePrefix ?? "Could not refresh songs library"}: ${message}.`;
       }

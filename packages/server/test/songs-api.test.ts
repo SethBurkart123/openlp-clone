@@ -332,6 +332,28 @@ describe("songs plugin routes", () => {
     expect(response.status).toBe(400);
   });
 
+  test("returns 400 for malformed song id on GET/PUT/DELETE routes", async () => {
+    const { app } = await createSongsApiApp();
+
+    const getResponse = await app.request("/api/plugins/songs/1abc");
+    expect(getResponse.status).toBe(400);
+
+    const putResponse = await app.request("/api/plugins/songs/1abc", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Malformed",
+        sections: [{ type: "verse", label: "Verse 1", lyrics: "Line" }]
+      })
+    });
+    expect(putResponse.status).toBe(400);
+
+    const deleteResponse = await app.request("/api/plugins/songs/1abc", {
+      method: "DELETE"
+    });
+    expect(deleteResponse.status).toBe(400);
+  });
+
   test("returns 404 for unknown song id", async () => {
     const { app } = await createSongsApiApp();
 

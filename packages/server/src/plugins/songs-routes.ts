@@ -136,9 +136,13 @@ const parseUpdateInput = (value: unknown): UpdateSongInput | null => {
 };
 
 const parseSongId = (value: string): string | null => {
-  const parsed = Number.parseInt(value, 10);
+  if (!/^[0-9]+$/.test(value)) {
+    return null;
+  }
 
-  if (!Number.isInteger(parsed) || parsed <= 0) {
+  const parsed = Number(value);
+
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
     return null;
   }
 

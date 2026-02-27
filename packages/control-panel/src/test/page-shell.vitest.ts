@@ -63,6 +63,8 @@ describe("control-panel shell page", () => {
   let customSlidesListRequestCount = 0;
   let savedServiceFiles: Array<{ fileName: string; serviceName: string; savedAt: string; itemCount: number }> = [];
   let savedServicePreviewByFile: Record<string, unknown> = {};
+  let songsByQuery: Record<string, Array<{ id: string; title: string; sectionCount: number }>> = {};
+  let songResponseDelayByQueryMs: Record<string, number> = {};
 
   beforeEach(() => {
     MockWebSocket.instances = [];
@@ -74,6 +76,8 @@ describe("control-panel shell page", () => {
     customSlidesListRequestCount = 0;
     savedServiceFiles = [];
     savedServicePreviewByFile = {};
+    songsByQuery = {};
+    songResponseDelayByQueryMs = {};
 
     fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? "GET";
@@ -214,9 +218,17 @@ describe("control-panel shell page", () => {
       }
 
       if (url.startsWith("/api/plugins/songs") && method === "GET") {
+        const parsedUrl = new URL(url, "http://localhost");
+        const query = parsedUrl.searchParams.get("q") ?? "";
+        const delayMs = songResponseDelayByQueryMs[query] ?? 0;
+
+        if (delayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+
         return new Response(
           JSON.stringify({
-            songs: []
+            songs: songsByQuery[query] ?? []
           }),
           {
             status: 200,
@@ -437,6 +449,45 @@ describe("control-panel shell page", () => {
     await waitFor(() => {
       expect(screen.getByText(/Output is currently blanked/i)).toBeInTheDocument();
     });
+  });
+
+  test("song search ignores stale responses from earlier requests", async () => {
+    songsByQuery = {
+      old: [{ id: "song-old", title: "Old Song", sectionCount: 1 }],
+      new: [{ id: "song-new", title: "New Song", sectionCount: 1 }]
+    };
+    songResponseDelayByQueryMs = {
+      old: 40,
+      new: 0
+    };
+
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Songs" })).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("tab", { name: "Songs" }));
+
+    const searchInput = screen.getByRole("searchbox", { name: "Search songs" });
+    await fireEvent.input(searchInput, { target: { value: "old" } });
+    await fireEvent.input(searchInput, { target: { value: "new" } });
+
+    await waitFor(() => {
+      expect(screen.getByText("New Song")).toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      const oldRequest = fetchMock.mock.calls.some((call) => String(call[0]).includes("/api/plugins/songs/search?q=old"));
+      expect(oldRequest).toBe(true);
+      const newRequest = fetchMock.mock.calls.some((call) => String(call[0]).includes("/api/plugins/songs/search?q=new"));
+      expect(newRequest).toBe(true);
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    expect(screen.queryByText("Old Song")).not.toBeInTheDocument();
+    expect(screen.getByText("New Song")).toBeInTheDocument();
   });
 
   test("deleting custom slides removes the item from library after refresh", async () => {
