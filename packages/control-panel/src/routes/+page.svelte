@@ -17,6 +17,7 @@
 
   const pluginEndpoint = "/api/plugins";
   const servicesEndpoint = "/api/services";
+  const liveEndpoint = "/api/live";
   const reconnectDelayMs = 1_500;
 
   const initialLiveState: ControlLiveState = {
@@ -142,9 +143,9 @@
     }
   };
 
-  const createService = async () => {
+  const createService = async (): Promise<ServiceSummary | null> => {
     if (isCreatingService) {
-      return;
+      return currentService;
     }
 
     isCreatingService = true;
@@ -170,8 +171,16 @@
 
       await loadService(created.id);
       serviceMessage = `Created ${created.name}.`;
+
+      return {
+        id: created.id,
+        name: created.name,
+        createdAt: created.createdAt,
+        updatedAt: created.updatedAt
+      };
     } catch {
       serviceMessage = "Could not create a service. Please try again.";
+      return null;
     } finally {
       isCreatingService = false;
     }
@@ -182,9 +191,13 @@
       return currentService;
     }
 
-    await createService();
+    const created = await createService();
 
-    return currentService;
+    if (currentService) {
+      return currentService;
+    }
+
+    return created;
   };
 
   const addItemToService = async (input: AddToServiceInput) => {
@@ -311,25 +324,133 @@
     }
   };
 
+  const callLiveAction = async (
+    path: string,
+    payload?: Record<string, unknown>
+  ): Promise<ControlLiveState | null> => {
+    const response = await fetch(`${liveEndpoint}${path}`, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json"
+      },
+      body: payload ? JSON.stringify(payload) : undefined
+    });
+
+    if (!response.ok) {
+      let errorMessage = `Live API request failed (${response.status})`;
+
+      try {
+        const errorPayload = (await response.json()) as { error?: string };
+
+        if (typeof errorPayload.error === "string" && errorPayload.error.trim().length > 0) {
+          errorMessage = errorPayload.error;
+        }
+      } catch {
+        // Ignore malformed error payloads.
+      }
+
+      throw new Error(errorMessage);
+    }
+
+    const raw = (await response.json()) as unknown;
+    const parsed = parseIncomingState(raw);
+
+    if (parsed) {
+      liveState = parsed;
+    }
+
+    return parsed;
+  };
+
+  const goLiveWithItem = async (itemId: string) => {
+    if (!currentService) {
+      serviceMessage = "Create a service first before going live.";
+      return;
+    }
+
+    try {
+      await callLiveAction("/go", {
+        serviceId: currentService.id,
+        itemId
+      });
+
+      serviceMessage = "Live output updated.";
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : "Could not go live.";
+    }
+  };
+
+  const jumpToLiveItem = async (itemId: string) => {
+    if (!currentService) {
+      return;
+    }
+
+    try {
+      await callLiveAction("/goto", {
+        serviceId: currentService.id,
+        itemId
+      });
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : "Could not switch live item.";
+    }
+  };
+
+  const handleSelectServiceItem = (itemId: string) => {
+    selectedServiceItemId = itemId;
+
+    if (liveState.state === "live") {
+      void jumpToLiveItem(itemId);
+    }
+  };
+
   const handleGoLive = () => {
-    if (!serviceItems.length) {
+    if (!currentService || serviceItems.length === 0) {
       serviceMessage = "Add items to your service before going live.";
       return;
     }
 
-    serviceMessage = "Live controls will activate once the live engine feature is enabled.";
+    const targetItemId = selectedServiceItemId ?? serviceItems[0]?.id;
+
+    if (!targetItemId) {
+      serviceMessage = "Select a service item before going live.";
+      return;
+    }
+
+    void goLiveWithItem(targetItemId);
   };
 
   const handlePrevious = () => {
-    serviceMessage = "Previous control will activate once the live engine feature is enabled.";
+    if (!liveState.isLive && liveState.state !== "live") {
+      serviceMessage = "Go live before using navigation controls.";
+      return;
+    }
+
+    void callLiveAction("/prev").catch((error) => {
+      serviceMessage = error instanceof Error ? error.message : "Could not move to previous slide.";
+    });
   };
 
   const handleNext = () => {
-    serviceMessage = "Next control will activate once the live engine feature is enabled.";
+    if (!liveState.isLive && liveState.state !== "live") {
+      serviceMessage = "Go live before using navigation controls.";
+      return;
+    }
+
+    void callLiveAction("/next").catch((error) => {
+      serviceMessage = error instanceof Error ? error.message : "Could not move to next slide.";
+    });
   };
 
   const handleBlank = () => {
-    serviceMessage = "Blank control will activate once the live engine feature is enabled.";
+    if (!liveState.isLive && liveState.state !== "live") {
+      serviceMessage = "Go live before toggling blank mode.";
+      return;
+    }
+
+    void callLiveAction("/blank").catch((error) => {
+      serviceMessage = error instanceof Error ? error.message : "Could not toggle blank output.";
+    });
   };
 
   const loadPlugins = async () => {
@@ -376,10 +497,29 @@
       return null;
     }
 
+    const readStringOrNull = (value: unknown): string | null => {
+      if (typeof value !== "string") {
+        return null;
+      }
+
+      const trimmed = value.trim();
+      return trimmed.length > 0 ? trimmed : null;
+    };
+
+    const readIntegerOrFallback = (value: unknown, fallback: number): number => {
+      return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fallback;
+    };
+
     return {
       state: candidate.state,
       slide: Object.hasOwn(candidate, "slide") ? candidate.slide : null,
-      blanked: candidate.blanked
+      blanked: candidate.blanked,
+      isLive: typeof candidate.isLive === "boolean" ? candidate.isLive : candidate.state === "live",
+      currentServiceId: readStringOrNull(candidate.currentServiceId),
+      currentItemId: readStringOrNull(candidate.currentItemId),
+      currentItemIndex: readIntegerOrFallback(candidate.currentItemIndex, 0),
+      currentSlideIndex: readIntegerOrFallback(candidate.currentSlideIndex, 0),
+      updatedAt: readStringOrNull(candidate.updatedAt) ?? undefined
     };
   };
 
@@ -515,9 +655,8 @@
       <ServiceBuilder
         items={serviceItems}
         selectedItemId={selectedServiceItemId}
-        onSelectItem={(itemId) => {
-          selectedServiceItemId = itemId;
-        }}
+        liveItemId={liveState.currentItemId ?? null}
+        onSelectItem={handleSelectServiceItem}
         onMoveItem={moveServiceItem}
         onRemoveItem={removeServiceItem}
       />
@@ -528,6 +667,7 @@
     <LiveControls
       hasServiceItems={serviceItems.length > 0}
       isConnected={isConnected}
+      isBlanked={liveState.blanked}
       onGoLive={handleGoLive}
       onPrevious={handlePrevious}
       onNext={handleNext}

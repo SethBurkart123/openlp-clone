@@ -2,6 +2,7 @@
   interface Props {
     hasServiceItems: boolean;
     isConnected: boolean;
+    isBlanked?: boolean;
     onGoLive?: () => void;
     onPrevious?: () => void;
     onNext?: () => void;
@@ -11,6 +12,7 @@
   let {
     hasServiceItems,
     isConnected,
+    isBlanked = false,
     onGoLive,
     onPrevious,
     onNext,
@@ -18,6 +20,7 @@
   }: Props = $props();
 
   const canGoLive = $derived.by(() => hasServiceItems && isConnected);
+  const canNavigate = $derived.by(() => hasServiceItems && isConnected);
 </script>
 
 <section class="region" aria-label="Live controls panel">
@@ -28,9 +31,16 @@
 
   <div class="controls-row">
     <button type="button" disabled={!canGoLive} onclick={() => onGoLive?.()}>Go Live</button>
-    <button type="button" disabled={!isConnected} onclick={() => onPrevious?.()}>Previous</button>
-    <button type="button" disabled={!isConnected} onclick={() => onNext?.()}>Next</button>
-    <button type="button" disabled={!isConnected} onclick={() => onBlank?.()}>Blank</button>
+    <button type="button" disabled={!canNavigate} onclick={() => onPrevious?.()}>Previous</button>
+    <button type="button" disabled={!canNavigate} onclick={() => onNext?.()}>Next</button>
+    <button
+      type="button"
+      class:blanked={isBlanked}
+      disabled={!canNavigate}
+      onclick={() => onBlank?.()}
+    >
+      {isBlanked ? "Unblank" : "Blank"}
+    </button>
   </div>
 
   {#if !hasServiceItems}
@@ -89,6 +99,13 @@
     border-color: #15803d;
     color: #052e16;
     font-weight: 600;
+  }
+
+  button.blanked {
+    background: #f59e0b;
+    border-color: #d97706;
+    color: #1f1300;
+    font-weight: 700;
   }
 
   .hint {

@@ -217,6 +217,7 @@ export interface SyncMessage<TType extends string = string, TPayload = unknown> 
 export type SyncMessageType =
   | "slide:update"
   | "slide:transition"
+  | "slide:preload"
   | "live:state"
   | "display:connect"
   | "display:disconnect";
@@ -225,6 +226,13 @@ export interface LiveStatePayload {
   state: "idle" | "live";
   slide: unknown | null;
   blanked: boolean;
+  isLive?: boolean;
+  nextSlide?: unknown | null;
+  currentServiceId?: string | null;
+  currentItemId?: string | null;
+  currentItemIndex?: number;
+  currentSlideIndex?: number;
+  updatedAt?: string;
 }
 
 export interface DisplayConnectPayload {
@@ -246,6 +254,7 @@ export interface SlideTransitionPayload {
 export interface SyncPayloadByType {
   "slide:update": unknown;
   "slide:transition": SlideTransitionPayload | unknown;
+  "slide:preload": unknown;
   "live:state": LiveStatePayload;
   "display:connect": DisplayConnectPayload;
   "display:disconnect": DisplayDisconnectPayload;

@@ -4,6 +4,7 @@
   interface Props {
     items: ServiceItemSummary[];
     selectedItemId: string | null;
+    liveItemId?: string | null;
     onSelectItem?: (itemId: string) => void;
     onMoveItem?: (itemId: string, direction: "up" | "down") => void;
     onRemoveItem?: (itemId: string) => void;
@@ -12,6 +13,7 @@
   let {
     items,
     selectedItemId,
+    liveItemId = null,
     onSelectItem,
     onMoveItem,
     onRemoveItem
@@ -34,7 +36,7 @@
   {:else}
     <ol class="items">
       {#each items as item, index (item.id)}
-        <li class:selected={selectedItemId === item.id}>
+        <li class:selected={selectedItemId === item.id} class:live={liveItemId === item.id}>
           <button
             type="button"
             class="select-item"
@@ -43,6 +45,9 @@
           >
             <span>{item.title}</span>
             <small>{item.pluginType}</small>
+            {#if liveItemId === item.id}
+              <em class="live-badge" aria-label="Live item">LIVE</em>
+            {/if}
           </button>
 
           <div class="item-actions">
@@ -144,6 +149,11 @@
     box-shadow: 0 0 0 1px #0ea5e9 inset;
   }
 
+  .items li.live {
+    border-color: #22c55e;
+    box-shadow: 0 0 0 1px #15803d inset;
+  }
+
   .select-item {
     border: 0;
     padding: 0;
@@ -152,7 +162,7 @@
     color: inherit;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 0.5rem;
     flex: 1;
     cursor: pointer;
@@ -167,6 +177,20 @@
   .select-item small {
     color: #94a3b8;
     text-transform: capitalize;
+    margin-left: auto;
+  }
+
+  .live-badge {
+    margin-left: 0.35rem;
+    border: 1px solid #15803d;
+    background: #166534;
+    color: #ecfdf5;
+    border-radius: 999px;
+    padding: 0.05rem 0.4rem;
+    font-style: normal;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
   }
 
   .item-actions {

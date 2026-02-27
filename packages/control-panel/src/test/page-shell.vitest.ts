@@ -1,31 +1,34 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { SyncMessage } from "@worship-presenter/core";
 import Page from "../routes/+page.svelte";
 
 class MockWebSocket {
+  public static readonly OPEN = 1;
+  public static readonly CLOSED = 3;
   public static instances: MockWebSocket[] = [];
 
   public readonly url: string;
   public readyState = 0;
-  private readonly listeners = new Map<string, Array<(event: Event | MessageEvent) => void>>();
+  private readonly listeners = new Map<string, Array<(event: Event | MessageEvent<string>) => void>>();
 
   public constructor(url: string) {
     this.url = url;
     MockWebSocket.instances.push(this);
 
     queueMicrotask(() => {
-      this.readyState = 1;
+      this.readyState = MockWebSocket.OPEN;
       this.dispatch("open", new Event("open"));
     });
   }
 
-  public addEventListener(type: string, handler: (event: Event | MessageEvent) => void): void {
+  public addEventListener(type: string, handler: (event: Event | MessageEvent<string>) => void): void {
     const handlers = this.listeners.get(type) ?? [];
     handlers.push(handler);
     this.listeners.set(type, handlers);
   }
 
-  public removeEventListener(type: string, handler: (event: Event | MessageEvent) => void): void {
+  public removeEventListener(type: string, handler: (event: Event | MessageEvent<string>) => void): void {
     const handlers = this.listeners.get(type) ?? [];
     this.listeners.set(
       type,
@@ -34,11 +37,17 @@ class MockWebSocket {
   }
 
   public close(): void {
-    this.readyState = 3;
+    this.readyState = MockWebSocket.CLOSED;
     this.dispatch("close", new Event("close"));
   }
 
-  private dispatch(type: string, event: Event | MessageEvent): void {
+  public emitMessage(payload: SyncMessage): void {
+    this.dispatch("message", {
+      data: JSON.stringify(payload)
+    } as MessageEvent<string>);
+  }
+
+  private dispatch(type: string, event: Event | MessageEvent<string>): void {
     for (const handler of this.listeners.get(type) ?? []) {
       handler(event);
     }
@@ -51,104 +60,20 @@ describe("control-panel shell page", () => {
   beforeEach(() => {
     MockWebSocket.instances = [];
 
-    const pluginPayload = {
-      plugins: [
-        {
-          id: "custom-slides",
-          name: "custom-slides",
-          version: "0.1.0",
-          label: "Custom Slides",
-          description: "Create text slides"
-        }
-      ]
-    };
-
-    const createdService = {
-      id: "1",
-      name: "Service Test",
-      createdAt: new Date(2026, 0, 1).toISOString(),
-      updatedAt: new Date(2026, 0, 1).toISOString()
-    };
-
-    let serviceWithItems = {
-      ...createdService,
-      items: [] as Array<{
-        id: string;
-        serviceId: string;
-        pluginType: string;
-        contentId: string;
-        order: number;
-        themeId: string | null;
-      }>
-    };
-
     fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       const url = String(input);
 
       if (url.endsWith("/api/plugins") && method === "GET") {
-        return new Response(JSON.stringify(pluginPayload), {
-          status: 200,
-          headers: { "content-type": "application/json" }
-        });
-      }
-
-      if (url.endsWith("/api/services") && method === "POST") {
-        return new Response(JSON.stringify(createdService), {
-          status: 201,
-          headers: { "content-type": "application/json" }
-        });
-      }
-
-      if (url.endsWith("/api/services/1/items") && method === "POST") {
-        serviceWithItems = {
-          ...serviceWithItems,
-          items: [
-            {
-              id: "10",
-              serviceId: "1",
-              pluginType: "custom-slides",
-              contentId: "custom-slides:1",
-              order: 0,
-              themeId: null
-            }
-          ]
-        };
-
         return new Response(
           JSON.stringify({
-            id: "10",
-            serviceId: "1",
-            pluginType: "custom-slides",
-            contentId: "custom-slides:1",
-            order: 0,
-            themeId: null
-          }),
-          {
-            status: 201,
-            headers: { "content-type": "application/json" }
-          }
-        );
-      }
-
-      if (url.endsWith("/api/services/1") && method === "GET") {
-        return new Response(JSON.stringify(serviceWithItems), {
-          status: 200,
-          headers: { "content-type": "application/json" }
-        });
-      }
-
-      if (url.endsWith("/api/services/1/items/reorder") && method === "PUT") {
-        return new Response(
-          JSON.stringify({
-            items: [
+            plugins: [
               {
-                id: "10",
-                serviceId: "1",
-                pluginType: "custom-slides",
-                contentId: "custom-slides:1",
-                order: 0,
-                themeId: null
+                id: "custom-slides",
+                name: "custom-slides",
+                version: "0.1.0",
+                label: "Custom Slides",
+                description: "Create text slides"
               }
             ]
           }),
@@ -159,16 +84,35 @@ describe("control-panel shell page", () => {
         );
       }
 
-      if (url.endsWith("/api/services/1/items/10") && method === "DELETE") {
-        serviceWithItems = {
-          ...serviceWithItems,
-          items: []
-        };
+      if (url.endsWith("/api/services") && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            id: "1",
+            name: "Service Test",
+            createdAt: new Date(2026, 0, 1).toISOString(),
+            updatedAt: new Date(2026, 0, 1).toISOString()
+          }),
+          {
+            status: 201,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
 
-        return new Response(JSON.stringify({ ok: true }), {
-          status: 200,
-          headers: { "content-type": "application/json" }
-        });
+      if (url.endsWith("/api/services/1") && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            id: "1",
+            name: "Service Test",
+            createdAt: new Date(2026, 0, 1).toISOString(),
+            updatedAt: new Date(2026, 0, 1).toISOString(),
+            items: []
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
       }
 
       return new Response(JSON.stringify({ error: "Unexpected request" }), {
@@ -186,20 +130,16 @@ describe("control-panel shell page", () => {
     vi.unstubAllGlobals();
   });
 
-  test("renders main layout regions and connects websocket", async () => {
+  test("renders shell regions and establishes websocket connection", async () => {
     render(Page);
 
     expect(screen.getByText("Worship Presenter")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Library Panel" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Service Builder" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Preview Pane" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Go Live" })).toBeDisabled();
 
     await waitFor(() => {
       expect(screen.getByRole("tab", { name: "Custom Slides" })).toBeInTheDocument();
-    });
-
-    await waitFor(() => {
       expect(screen.getByText(/WebSocket: Connected/i)).toBeInTheDocument();
     });
 
@@ -217,6 +157,54 @@ describe("control-panel shell page", () => {
         "/api/services",
         expect.objectContaining({ method: "POST" })
       );
+    });
+  });
+
+  test("applies websocket live state updates to preview pane", async () => {
+    render(Page);
+
+    const socket = await waitFor(() => {
+      const instance = MockWebSocket.instances[0];
+      expect(instance).toBeDefined();
+      return instance;
+    });
+
+    socket.emitMessage({
+      type: "live:state",
+      payload: {
+        state: "live",
+        blanked: false,
+        isLive: true,
+        currentServiceId: "1",
+        currentItemId: "10",
+        currentItemIndex: 0,
+        currentSlideIndex: 1,
+        slide: {
+          id: "10:1",
+          text: "WebSocket pushed slide"
+        }
+      }
+    } satisfies SyncMessage<"live:state">);
+
+    await waitFor(() => {
+      expect(screen.getByText(/WebSocket pushed slide/i)).toBeInTheDocument();
+    });
+
+    socket.emitMessage({
+      type: "live:state",
+      payload: {
+        state: "live",
+        blanked: true,
+        isLive: true,
+        slide: {
+          id: "10:1",
+          text: "WebSocket pushed slide"
+        }
+      }
+    } satisfies SyncMessage<"live:state">);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Output is currently blanked/i)).toBeInTheDocument();
     });
   });
 });

@@ -10,6 +10,8 @@ import type {
 const DISPLAY_TOPIC = "display";
 const CONTROL_TOPIC = "control";
 
+export type SyncTopic = "display" | "control";
+
 const INITIAL_LIVE_STATE: LiveStatePayload = {
   state: "idle",
   slide: null,
@@ -52,7 +54,7 @@ const parseMessage = (value: string | ArrayBufferLike | Uint8Array): SyncMessage
   }
 };
 
-const toTopic = (connectionType: ConnectionType): string => {
+const toTopic = (connectionType: ConnectionType): SyncTopic => {
   return connectionType === "display" ? DISPLAY_TOPIC : CONTROL_TOPIC;
 };
 
@@ -79,18 +81,18 @@ interface ActiveConnection {
   connectionType: ConnectionType;
   socket: SyncSocket;
   socketKey: object;
-  topic: string;
+  topic: SyncTopic;
 }
 
 export interface TrackedConnection {
   clientId: string;
   connectionType: ConnectionType;
-  topic: string;
+  topic: SyncTopic;
 }
 
 export class WebSocketSyncEngine {
   private readonly connectionsByKey = new Map<object, ActiveConnection>();
-  private readonly socketsByTopic = new Map<string, Set<object>>();
+  private readonly socketsByTopic = new Map<SyncTopic, Set<object>>();
   private readonly knownClientIds = new Set<string>();
   private liveState: LiveStatePayload = INITIAL_LIVE_STATE;
 
@@ -240,7 +242,17 @@ export class WebSocketSyncEngine {
     socket.send(encodeMessage(message));
   }
 
-  private broadcastToTopic(topic: string, message: SyncMessage): void {
+  public broadcast(message: SyncMessage, topic?: SyncTopic): void {
+    if (!topic) {
+      this.broadcastToTopic(DISPLAY_TOPIC, message);
+      this.broadcastToTopic(CONTROL_TOPIC, message);
+      return;
+    }
+
+    this.broadcastToTopic(topic, message);
+  }
+
+  private broadcastToTopic(topic: SyncTopic, message: SyncMessage): void {
     const socketKeys = this.socketsByTopic.get(topic);
 
     if (!socketKeys || socketKeys.size === 0) {
@@ -264,7 +276,7 @@ export class WebSocketSyncEngine {
     );
   }
 
-  private extractTransitionRoom(payload: unknown): string | null {
+  private extractTransitionRoom(payload: unknown): SyncTopic | null {
     if (!isObjectRecord(payload)) {
       return null;
     }

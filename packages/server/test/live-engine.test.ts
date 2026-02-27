@@ -1,0 +1,287 @@
+import { describe, expect, test } from "bun:test";
+import type { LiveStatePayload, SyncMessage } from "@worship-presenter/core";
+import { createInMemoryServiceStore } from "../src/services/store";
+import { WebSocketSyncEngine, type SyncSocket } from "../src/websocket/sync-engine";
+import { createInMemoryThemeStore } from "../src/themes/store";
+import { LiveEngine, type LiveSlide } from "../src/live/live-engine";
+
+class MockSocket implements SyncSocket {
+  public readonly messages: string[] = [];
+  public readonly raw = {
+    subscribe() {
+      // no-op
+    },
+    unsubscribe() {
+      // no-op
+    }
+  };
+
+  public send(data: string | ArrayBuffer | Uint8Array): void {
+    if (typeof data === "string") {
+      this.messages.push(data);
+      return;
+    }
+
+    const buffer = data instanceof Uint8Array ? data : new Uint8Array(data);
+    this.messages.push(new TextDecoder().decode(buffer));
+  }
+
+  public close(): void {
+    // no-op for tests
+  }
+}
+
+const parseMessages = (socket: MockSocket): SyncMessage[] => {
+  return socket.messages.map((message) => JSON.parse(message) as SyncMessage);
+};
+
+const findLatestMessage = <TType extends SyncMessage["type"]>(socket: MockSocket, type: TType): SyncMessage<TType> | null => {
+  const match = [...parseMessages(socket)].reverse().find((message) => message.type === type);
+  return (match as SyncMessage<TType>) ?? null;
+};
+
+const clearSocketMessages = (...sockets: MockSocket[]): void => {
+  for (const socket of sockets) {
+    socket.messages.length = 0;
+  }
+};
+
+const createFixture = async () => {
+  const serviceStore = createInMemoryServiceStore();
+  const themeStore = createInMemoryThemeStore();
+  await themeStore.ensureDefaultTheme();
+
+  const service = await serviceStore.createService({ name: "Sunday Service" });
+
+  const firstItem = await serviceStore.addServiceItem(service.id, {
+    pluginType: "custom-slides",
+    contentId: "custom-slides:1"
+  });
+
+  const secondItem = await serviceStore.addServiceItem(service.id, {
+    pluginType: "songs",
+    contentId: "songs:1"
+  });
+
+  if (!firstItem || !secondItem) {
+    throw new Error("Failed to seed service items");
+  }
+
+  const syncEngine = new WebSocketSyncEngine();
+  const displaySocket = new MockSocket();
+  const controlSocket = new MockSocket();
+
+  syncEngine.handleOpen(displaySocket, { connectionType: "display" });
+  syncEngine.handleOpen(controlSocket, { connectionType: "control" });
+
+  clearSocketMessages(displaySocket, controlSocket);
+
+  const liveEngine = new LiveEngine({
+    serviceStore,
+    themeStore,
+    syncEngine
+  });
+
+  return {
+    service,
+    firstItem,
+    secondItem,
+    syncEngine,
+    liveEngine,
+    displaySocket,
+    controlSocket
+  };
+};
+
+describe("LiveEngine state machine", () => {
+  test("goLive initializes state and broadcasts to display + control", async () => {
+    const fixture = await createFixture();
+
+    const state = await fixture.liveEngine.goLive({
+      serviceId: fixture.service.id,
+      itemId: fixture.firstItem.id
+    });
+
+    expect(state.isLive).toBe(true);
+    expect(state.isBlanked).toBe(false);
+    expect(state.currentServiceId).toBe(fixture.service.id);
+    expect(state.currentItemIndex).toBe(0);
+    expect(state.currentSlideIndex).toBe(0);
+    expect(state.currentItemId).toBe(fixture.firstItem.id);
+    expect(state.slide).not.toBeNull();
+
+    const displayPayload = findLatestMessage(fixture.displaySocket, "live:state")?.payload as LiveStatePayload;
+    expect(displayPayload).toMatchObject({
+      state: "live",
+      currentServiceId: fixture.service.id,
+      currentItemIndex: 0,
+      currentSlideIndex: 0,
+      currentItemId: fixture.firstItem.id
+    });
+
+    const controlPayload = findLatestMessage(fixture.controlSocket, "live:state")?.payload as LiveStatePayload;
+    expect(controlPayload).toMatchObject({
+      state: "live",
+      currentServiceId: fixture.service.id,
+      currentItemIndex: 0,
+      currentSlideIndex: 0,
+      currentItemId: fixture.firstItem.id
+    });
+  });
+
+  test("goLive accepts itemIndex target", async () => {
+    const fixture = await createFixture();
+
+    const state = await fixture.liveEngine.goLive({
+      serviceId: fixture.service.id,
+      itemIndex: 1
+    });
+
+    expect(state.currentItemIndex).toBe(1);
+    expect(state.currentSlideIndex).toBe(0);
+    expect(state.currentItemId).toBe(fixture.secondItem.id);
+  });
+
+  test("next advances within current item slides", async () => {
+    const fixture = await createFixture();
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.firstItem.id });
+    const state = await fixture.liveEngine.next();
+
+    expect(state.currentItemIndex).toBe(0);
+    expect(state.currentSlideIndex).toBe(1);
+  });
+
+  test("next on final slide of item advances to first slide of next item", async () => {
+    const fixture = await createFixture();
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.firstItem.id });
+    await fixture.liveEngine.next();
+    await fixture.liveEngine.next();
+
+    const state = await fixture.liveEngine.next();
+
+    expect(state.currentItemIndex).toBe(1);
+    expect(state.currentSlideIndex).toBe(0);
+    expect(state.currentItemId).toBe(fixture.secondItem.id);
+  });
+
+  test("next on last slide of last item is a no-op", async () => {
+    const fixture = await createFixture();
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.secondItem.id });
+    await fixture.liveEngine.next();
+    await fixture.liveEngine.next();
+    await fixture.liveEngine.next();
+
+    const before = fixture.liveEngine.getState();
+    const state = await fixture.liveEngine.next();
+
+    expect(state.currentItemIndex).toBe(before.currentItemIndex);
+    expect(state.currentSlideIndex).toBe(before.currentSlideIndex);
+  });
+
+  test("prev moves backward within current item", async () => {
+    const fixture = await createFixture();
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.secondItem.id });
+    await fixture.liveEngine.next();
+
+    const state = await fixture.liveEngine.prev();
+
+    expect(state.currentItemIndex).toBe(1);
+    expect(state.currentSlideIndex).toBe(0);
+  });
+
+  test("prev on first slide of first item is a no-op", async () => {
+    const fixture = await createFixture();
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.firstItem.id });
+
+    const before = fixture.liveEngine.getState();
+    const state = await fixture.liveEngine.prev();
+
+    expect(state.currentItemIndex).toBe(before.currentItemIndex);
+    expect(state.currentSlideIndex).toBe(before.currentSlideIndex);
+  });
+
+  test("prev on first slide of non-first item goes to previous item's last slide", async () => {
+    const fixture = await createFixture();
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.secondItem.id });
+
+    const state = await fixture.liveEngine.prev();
+
+    expect(state.currentItemIndex).toBe(0);
+    expect(state.currentItemId).toBe(fixture.firstItem.id);
+    expect(state.currentSlideIndex).toBe(2);
+  });
+
+  test("blank toggles black state and unblank restores output", async () => {
+    const fixture = await createFixture();
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.firstItem.id });
+
+    const blanked = await fixture.liveEngine.blank();
+    expect(blanked.isBlanked).toBe(true);
+
+    const unblanked = await fixture.liveEngine.blank();
+    expect(unblanked.isBlanked).toBe(false);
+    expect(unblanked.state).toBe("live");
+  });
+
+  test("goto jumps directly to a specific service item", async () => {
+    const fixture = await createFixture();
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.firstItem.id });
+
+    const state = await fixture.liveEngine.goto({
+      serviceId: fixture.service.id,
+      itemId: fixture.secondItem.id
+    });
+
+    expect(state.currentItemIndex).toBe(1);
+    expect(state.currentSlideIndex).toBe(0);
+    expect(state.currentItemId).toBe(fixture.secondItem.id);
+  });
+
+  test("broadcasts preload payload for display clients when slide changes", async () => {
+    const fixture = await createFixture();
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.firstItem.id });
+
+    const preload = findLatestMessage(fixture.displaySocket, "slide:preload");
+
+    expect(preload).not.toBeNull();
+    expect(preload?.payload).toMatchObject({
+      serviceId: fixture.service.id,
+      from: {
+        itemIndex: 0,
+        slideIndex: 0
+      }
+    });
+
+    const preloadPayload = preload?.payload as { nextSlide?: LiveSlide };
+    expect(preloadPayload.nextSlide).toBeTruthy();
+  });
+
+  test("late-joining display receives current live state immediately", async () => {
+    const fixture = await createFixture();
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.firstItem.id });
+    await fixture.liveEngine.next();
+
+    const lateJoiner = new MockSocket();
+    fixture.syncEngine.handleOpen(lateJoiner, { connectionType: "display" });
+
+    const hydrated = findLatestMessage(lateJoiner, "live:state");
+    const hydratedPayload = hydrated?.payload as LiveStatePayload;
+
+    expect(hydratedPayload).toMatchObject({
+      state: "live",
+      currentServiceId: fixture.service.id,
+      currentItemIndex: 0,
+      currentSlideIndex: 1
+    });
+  });
+});

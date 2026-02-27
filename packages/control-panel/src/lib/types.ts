@@ -46,4 +46,11 @@ export type ControlConnectionStatus =
   | "reconnecting"
   | "disconnected";
 
-export type ControlLiveState = LiveStatePayload;
+export interface ControlLiveState extends LiveStatePayload {
+  isLive?: boolean;
+  currentServiceId?: string | null;
+  currentItemId?: string | null;
+  currentItemIndex?: number;
+  currentSlideIndex?: number;
+  updatedAt?: string;
+}
