@@ -1,0 +1,155 @@
+<script lang="ts">
+  import type { PluginSummary } from "$lib/types";
+
+  interface Props {
+    plugins: PluginSummary[];
+    selectedPluginId: string | null;
+    onPluginSelect?: (pluginId: string) => void;
+  }
+
+  let {
+    plugins,
+    selectedPluginId,
+    onPluginSelect
+  }: Props = $props();
+
+  const hasPlugins = $derived.by(() => plugins.length > 0);
+
+  const selectedPlugin = $derived.by(() => {
+    if (plugins.length === 0) {
+      return null;
+    }
+
+    const explicit = selectedPluginId
+      ? plugins.find((plugin) => plugin.id === selectedPluginId)
+      : null;
+
+    return explicit ?? plugins[0] ?? null;
+  });
+</script>
+
+<section class="region library-panel" aria-label="Library panel">
+  <header>
+    <h2>Library Panel</h2>
+    <p class="help">Browse active plugin libraries and add content to your service.</p>
+  </header>
+
+  {#if !hasPlugins}
+    <div class="empty-state">
+      <p class="title">No active plugins found.</p>
+      <p>Enable or load a plugin to start building content libraries.</p>
+    </div>
+  {:else}
+    <div class="tabs" role="tablist" aria-label="Plugin libraries">
+      {#each plugins as plugin}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selectedPlugin?.id === plugin.id}
+          class:active={selectedPlugin?.id === plugin.id}
+          onclick={() => onPluginSelect?.(plugin.id)}
+        >
+          {plugin.label}
+        </button>
+      {/each}
+    </div>
+
+    {#if selectedPlugin}
+      <div class="plugin-panel" role="tabpanel">
+        <h3>{selectedPlugin.label}</h3>
+        {#if selectedPlugin.description}
+          <p class="description">{selectedPlugin.description}</p>
+        {/if}
+        <div class="empty-state">
+          <p class="title">No content in this library yet.</p>
+          <p>Use this plugin's create flow to add your first item, then add it to the service.</p>
+        </div>
+      </div>
+    {/if}
+  {/if}
+</section>
+
+<style>
+  .region {
+    border: 1px solid #1f2937;
+    border-radius: 0.75rem;
+    padding: 0.85rem;
+    background: #0f172a;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+    color: #f8fafc;
+  }
+
+  .help {
+    margin: 0.35rem 0 0;
+    color: #94a3b8;
+    font-size: 0.85rem;
+  }
+
+  .tabs {
+    margin-top: 0.75rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .tabs button {
+    border: 1px solid #334155;
+    border-radius: 0.5rem;
+    background: #1e293b;
+    color: #e2e8f0;
+    padding: 0.35rem 0.55rem;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .tabs button.active {
+    background: #0ea5e9;
+    border-color: #0284c7;
+    color: #082f49;
+    font-weight: 600;
+  }
+
+  .plugin-panel {
+    margin-top: 0.75rem;
+    border-top: 1px solid #1f2937;
+    padding-top: 0.75rem;
+  }
+
+  .plugin-panel h3 {
+    margin: 0;
+    font-size: 0.95rem;
+    color: #f8fafc;
+  }
+
+  .description {
+    margin: 0.35rem 0 0;
+    color: #cbd5e1;
+    font-size: 0.85rem;
+  }
+
+  .empty-state {
+    margin-top: 0.7rem;
+    border: 1px dashed #334155;
+    border-radius: 0.6rem;
+    padding: 0.7rem;
+    color: #cbd5e1;
+    background: #0b1220;
+  }
+
+  .empty-state .title {
+    margin: 0;
+    font-weight: 600;
+    color: #f8fafc;
+  }
+
+  .empty-state p {
+    margin: 0.35rem 0 0;
+  }
+</style>

@@ -1,14 +1,23 @@
 import { websocket } from "hono/bun";
 import { createApp } from "./app";
 import { initializeDatabase } from "./db/migrate";
-import { createThemeStore } from "./themes/store";
+import { PluginManager } from "./plugin-manager";
+import { createThemeEngine, createThemeStore } from "./themes/store";
 
 const port = Number(Bun.env.PORT ?? 4100);
 const databaseConnection = initializeDatabase();
 const themeStore = createThemeStore(databaseConnection.db);
 await themeStore.ensureDefaultTheme();
 
-const { app } = createApp({ themeStore });
+const { app, loadDefaultPlugins } = createApp({
+  themeStore,
+  pluginManager: new PluginManager({
+    db: databaseConnection.db,
+    themeEngine: createThemeEngine(themeStore)
+  })
+});
+
+await loadDefaultPlugins();
 
 Bun.serve({
   port,

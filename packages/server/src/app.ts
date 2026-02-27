@@ -1,9 +1,15 @@
 import { Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
-import type { ConnectionType } from "@worship-presenter/core";
+import type { ConnectionType, Plugin } from "@worship-presenter/core";
+import { customSlidesPlugin } from "@worship-presenter/plugin-custom-slides";
+import { songsPlugin } from "@worship-presenter/plugin-songs";
+import { imagesPlugin } from "@worship-presenter/plugin-images";
+import { mediaPlugin } from "@worship-presenter/plugin-media";
+import { PluginManager } from "./plugin-manager";
+import { createPluginRoutes } from "./plugins/routes";
 import { createIdleLiveState, WebSocketSyncEngine } from "./websocket/sync-engine";
 import { createThemeRoutes } from "./themes/routes";
-import { createInMemoryThemeStore, type ThemeStore } from "./themes/store";
+import { createInMemoryThemeStore, createThemeEngine, type ThemeStore } from "./themes/store";
 
 const isConnectionType = (value: string | undefined): value is ConnectionType => {
   return value === "display" || value === "control";
@@ -18,14 +24,40 @@ const extractClientId = (value: string | undefined): string | undefined => {
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
 };
 
+interface PluginRegistry {
+  hasPlugin(pluginName: string): boolean;
+  loadPlugins(plugins: Plugin[]): Promise<void>;
+  getPlugins: PluginManager["getPlugins"];
+}
+
 export interface CreateAppOptions {
   syncEngine?: WebSocketSyncEngine;
   themeStore?: ThemeStore;
+  pluginManager?: PluginRegistry;
 }
+
+const defaultPlugins = [customSlidesPlugin, songsPlugin, imagesPlugin, mediaPlugin];
+
+const loadDefaultPlugins = async (pluginManager: PluginRegistry): Promise<void> => {
+  const pluginsToLoad = defaultPlugins.filter((plugin) => !pluginManager.hasPlugin(plugin.name));
+
+  if (pluginsToLoad.length === 0) {
+    return;
+  }
+
+  await pluginManager.loadPlugins(pluginsToLoad);
+};
 
 export const createApp = (options: CreateAppOptions = {}) => {
   const syncEngine = options.syncEngine ?? new WebSocketSyncEngine();
   const themeStore = options.themeStore ?? createInMemoryThemeStore();
+
+  const pluginManager =
+    options.pluginManager ??
+    new PluginManager({
+      db: {},
+      themeEngine: createThemeEngine(themeStore)
+    });
 
   syncEngine.setLiveState(createIdleLiveState());
 
@@ -36,6 +68,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
   });
 
   app.route("/api/themes", createThemeRoutes(themeStore));
+  app.route("/api/plugins", createPluginRoutes({ pluginManager }));
 
   app.get(
     "/ws",
@@ -78,11 +111,14 @@ export const createApp = (options: CreateAppOptions = {}) => {
   return {
     app,
     syncEngine,
-    themeStore
+    themeStore,
+    pluginManager,
+    loadDefaultPlugins: () => loadDefaultPlugins(pluginManager)
   };
 };
 
 const defaultAppInstance = createApp();
+await defaultAppInstance.loadDefaultPlugins();
 
 export const app = defaultAppInstance.app;
 export const websocketSyncEngine = defaultAppInstance.syncEngine;
