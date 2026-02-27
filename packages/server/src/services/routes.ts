@@ -1,4 +1,13 @@
+import { join, resolve } from "node:path";
 import { Hono } from "hono";
+import type { CustomSlidesStore } from "../plugins/custom-slides-store";
+import type { SongsStore } from "../plugins/songs-store";
+import type { ThemeStore } from "../themes/store";
+import {
+  ServicePersistenceManager,
+  ServicePersistenceValidationError,
+  type SavedServiceFileSummary
+} from "./persistence";
 import type { AddServiceItemInput, CreateServiceInput, ReorderServiceItemsInput, ServiceStore } from "./store";
 
 const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
@@ -146,13 +155,45 @@ const parsePositiveIntegerQuery = (value: string | undefined): number | null => 
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 };
 
+const parseFileName = (value: unknown): string | null => {
+  const parsed = parseString(value);
+
+  if (!parsed) {
+    return null;
+  }
+
+  if (!/^[a-zA-Z0-9._-]+(?:\.json)?$/.test(parsed)) {
+    return null;
+  }
+
+  return parsed.toLowerCase().endsWith(".json") ? parsed : `${parsed}.json`;
+};
+
+const toSavedServiceSummary = (summary: SavedServiceFileSummary) => ({
+  fileName: summary.fileName,
+  serviceName: summary.serviceName,
+  savedAt: summary.savedAt,
+  itemCount: summary.itemCount
+});
 
 export interface CreateServiceRoutesOptions {
   serviceStore: ServiceStore;
+  customSlidesStore?: Pick<CustomSlidesStore, "getSlideSetById"> | undefined;
+  songsStore?: Pick<SongsStore, "getSongById"> | undefined;
+  themeStore?: Pick<ThemeStore, "getThemeById"> | undefined;
+  servicesDirectory?: string | undefined;
 }
 
 export const createServiceRoutes = (options: CreateServiceRoutesOptions): Hono => {
   const app = new Hono();
+  const servicesDirectory = resolve(options.servicesDirectory ?? join(process.cwd(), "data", "services"));
+  const persistenceManager = new ServicePersistenceManager({
+    serviceStore: options.serviceStore,
+    customSlidesStore: options.customSlidesStore,
+    songsStore: options.songsStore,
+    themeStore: options.themeStore,
+    servicesDirectory
+  });
 
   app.post("/", async (c) => {
     const payload = await c.req.json();
@@ -190,6 +231,51 @@ export const createServiceRoutes = (options: CreateServiceRoutesOptions): Hono =
     }
 
     return c.json(latest);
+  });
+
+  app.get("/saved", async (c) => {
+    const files = await persistenceManager.listSavedServices();
+    return c.json({ files: files.map((file) => toSavedServiceSummary(file)) });
+  });
+
+  app.post("/load", async (c) => {
+    const payload = await c.req.json().catch(() => null);
+
+    if (!isObjectRecord(payload)) {
+      return c.json({ error: "Invalid load payload" }, 400);
+    }
+
+    const fileName = parseFileName(payload.fileName);
+
+    if (!fileName) {
+      return c.json({ error: "Invalid file name" }, 400);
+    }
+
+    const dryRun = payload.dryRun === true;
+
+    try {
+      const loaded = await persistenceManager.loadService(fileName, { dryRun });
+
+      if (dryRun || !loaded.service) {
+        return c.json({
+          fileName: loaded.fileName,
+          preview: loaded.preview,
+          dryRun: true
+        });
+      }
+
+      return c.json({
+        fileName: loaded.fileName,
+        preview: loaded.preview,
+        service: loaded.service
+      });
+    } catch (error) {
+      if (error instanceof ServicePersistenceValidationError) {
+        return c.json({ error: error.message }, 400);
+      }
+
+      return c.json({ error: "Failed to load saved service" }, 500);
+    }
   });
 
   app.get("/:id", async (c) => {
@@ -274,6 +360,37 @@ export const createServiceRoutes = (options: CreateServiceRoutesOptions): Hono =
     }
 
     return c.json(updated);
+  });
+
+  app.post("/:id/save", async (c) => {
+    const serviceId = parseIdParam(c.req.param("id"));
+
+    if (!serviceId) {
+      return c.json({ error: "Invalid service id" }, 400);
+    }
+
+    const payload = await c.req.json().catch(() => null);
+    const requestedFileName = isObjectRecord(payload) ? parseFileName(payload.fileName) : null;
+
+    if (isObjectRecord(payload) && Object.hasOwn(payload, "fileName") && payload.fileName !== undefined && !requestedFileName) {
+      return c.json({ error: "Invalid file name" }, 400);
+    }
+
+    try {
+      const result = await persistenceManager.saveService(serviceId, requestedFileName ?? undefined);
+
+      if (!result) {
+        return c.json({ error: "Service not found" }, 404);
+      }
+
+      return c.json(result);
+    } catch (error) {
+      if (error instanceof ServicePersistenceValidationError) {
+        return c.json({ error: error.message }, 400);
+      }
+
+      return c.json({ error: "Failed to save service" }, 500);
+    }
   });
 
   app.put("/:id/items/reorder", async (c) => {

@@ -61,6 +61,8 @@ describe("control-panel shell page", () => {
   let preserveCustomSlideSetOnDelete = false;
   let failCustomSlidesRefreshAfterDelete = false;
   let customSlidesListRequestCount = 0;
+  let savedServiceFiles: Array<{ fileName: string; serviceName: string; savedAt: string; itemCount: number }> = [];
+  let savedServicePreviewByFile: Record<string, unknown> = {};
 
   beforeEach(() => {
     MockWebSocket.instances = [];
@@ -70,6 +72,8 @@ describe("control-panel shell page", () => {
     preserveCustomSlideSetOnDelete = false;
     failCustomSlidesRefreshAfterDelete = false;
     customSlidesListRequestCount = 0;
+    savedServiceFiles = [];
+    savedServicePreviewByFile = {};
 
     fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? "GET";
@@ -105,6 +109,84 @@ describe("control-panel shell page", () => {
           }),
           {
             status: 201,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
+      if (url.endsWith("/api/services/saved") && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            files: savedServiceFiles
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
+      if (url.endsWith("/api/services/load") && method === "POST") {
+        const bodyText = typeof init?.body === "string" ? init.body : "{}";
+        const body = JSON.parse(bodyText) as { fileName?: string; dryRun?: boolean };
+        const fileName = body.fileName ?? "";
+        const preview = savedServicePreviewByFile[fileName];
+
+        if (!preview) {
+          return new Response(JSON.stringify({ error: "File not found" }), {
+            status: 404,
+            headers: { "content-type": "application/json" }
+          });
+        }
+
+        if (body.dryRun) {
+          return new Response(
+            JSON.stringify({
+              fileName,
+              preview,
+              dryRun: true
+            }),
+            {
+              status: 200,
+              headers: { "content-type": "application/json" }
+            }
+          );
+        }
+
+        return new Response(
+          JSON.stringify({
+            fileName,
+            preview,
+            service: {
+              id: "2",
+              name: (preview as { serviceName: string }).serviceName,
+              createdAt: new Date(2026, 0, 2).toISOString(),
+              updatedAt: new Date(2026, 0, 2).toISOString()
+            }
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
+      if (url.endsWith("/api/services/1/save") && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            fileName: "service-test-20260201-090000.json",
+            warningCount: 0,
+            preview: {
+              fileName: "service-test-20260201-090000.json",
+              serviceName: "Service Test",
+              savedAt: new Date(2026, 1, 1, 9, 0, 0).toISOString(),
+              itemCount: 0,
+              warningCount: 0,
+              items: []
+            }
+          }),
+          {
+            status: 200,
             headers: { "content-type": "application/json" }
           }
         );
@@ -244,11 +326,13 @@ describe("control-panel shell page", () => {
       }
 
 
-      if (url.endsWith("/api/services/1") && method === "GET") {
+      if ((url.endsWith("/api/services/1") || url.endsWith("/api/services/2")) && method === "GET") {
+        const serviceId = url.endsWith("/api/services/2") ? "2" : "1";
+
         return new Response(
           JSON.stringify({
-            id: "1",
-            name: "Service Test",
+            id: serviceId,
+            name: serviceId === "2" ? "Mixed Service" : "Service Test",
             createdAt: new Date(2026, 0, 1).toISOString(),
             updatedAt: new Date(2026, 0, 1).toISOString(),
             items: []
@@ -495,4 +579,109 @@ describe("control-panel shell page", () => {
       );
     });
   });
+
+  test("opens load dialog, previews saved service, and loads it", async () => {
+    savedServiceFiles = [
+      {
+        fileName: "mixed-service.json",
+        serviceName: "Mixed Service",
+        savedAt: new Date(2026, 1, 2, 10, 15, 0).toISOString(),
+        itemCount: 2
+      }
+    ];
+
+    savedServicePreviewByFile = {
+      "mixed-service.json": {
+        fileName: "mixed-service.json",
+        serviceName: "Mixed Service",
+        savedAt: new Date(2026, 1, 2, 10, 15, 0).toISOString(),
+        itemCount: 2,
+        warningCount: 1,
+        items: [
+          {
+            order: 0,
+            pluginType: "songs",
+            contentId: "1",
+            themeId: "1",
+            title: "Amazing Grace",
+            metadata: { title: "Amazing Grace" },
+            warnings: [],
+            hasWarning: false
+          },
+          {
+            order: 1,
+            pluginType: "custom-slides",
+            contentId: "9",
+            themeId: null,
+            title: "Call to Worship",
+            metadata: { title: "Call to Worship" },
+            warnings: ["missing-content"],
+            hasWarning: true
+          }
+        ]
+      }
+    };
+
+    render(Page);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Load" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("dialog", { name: "Load saved service" })).toBeInTheDocument();
+      expect(screen.getByText("Preview: Mixed Service")).toBeInTheDocument();
+      expect(screen.getByText(/Warning: missing-content/i)).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Load Service" }));
+
+    await waitFor(() => {
+      const loadCalls = fetchMock.mock.calls.filter((call) => call[0] === "/api/services/load");
+      expect(loadCalls.length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByText(/Loaded Mixed Service with 1 warning/i)).toBeInTheDocument();
+    });
+  });
+
+  test("saves current service and shows confirmation message", async () => {
+    render(Page);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Create Service" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Save" })).not.toBeDisabled();
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/services/1/save",
+        expect.objectContaining({ method: "POST" })
+      );
+      expect(screen.getByText(/Saved Service Test to service-test-20260201-090000\.json/i)).toBeInTheDocument();
+    });
+  });
+
+  test("Ctrl+S triggers save shortcut", async () => {
+    render(Page);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Create Service" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Save" })).not.toBeDisabled();
+    });
+
+    const event = new KeyboardEvent("keydown", {
+      key: "s",
+      ctrlKey: true
+    });
+    window.dispatchEvent(event);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/services/1/save",
+        expect.objectContaining({ method: "POST" })
+      );
+    });
+  });
+
 });

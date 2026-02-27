@@ -118,6 +118,33 @@
     selectedItemId: string | null;
   }
 
+  interface SavedServiceSummary {
+    fileName: string;
+    serviceName: string;
+    savedAt: string;
+    itemCount: number;
+  }
+
+  interface PersistedPreviewItem {
+    order: number;
+    pluginType: string;
+    contentId: string;
+    themeId: string | null;
+    title: string;
+    metadata: unknown;
+    warnings: string[];
+    hasWarning: boolean;
+  }
+
+  interface PersistedServicePreview {
+    fileName: string;
+    serviceName: string;
+    savedAt: string;
+    itemCount: number;
+    warningCount: number;
+    items: PersistedPreviewItem[];
+  }
+
   interface PendingConfirmationCopy {
     title: string;
     message: string;
@@ -166,6 +193,15 @@
   let isCreatingService = $state(false);
   let addingContentId = $state<string | null>(null);
   let removingServiceItemId = $state<string | null>(null);
+  let serviceSaving = $state(false);
+  let serviceLoading = $state(false);
+  let savedServicesLoading = $state(false);
+  let savedServices = $state<SavedServiceSummary[]>([]);
+  let selectedSavedFileName = $state<string | null>(null);
+  let loadPreview = $state<PersistedServicePreview | null>(null);
+  let loadDialogOpen = $state(false);
+  let saveConfirmationMessage = $state<string | null>(null);
+  let loadConfirmationMessage = $state<string | null>(null);
   let serviceMessage = $state<string | null>(null);
   let pendingConfirmationAction = $state<PendingConfirmationAction | null>(null);
 
@@ -241,6 +277,8 @@
   });
 
   const pendingConfirmationOpen = $derived.by(() => pendingConfirmationCopy !== null);
+
+  const serviceDialogsOpen = $derived.by(() => loadDialogOpen);
 
   const themeManagerState = $derived.by(
     (): ThemeManagerState => ({
@@ -790,6 +828,95 @@
     };
   };
 
+  const parseSavedServiceSummary = (value: unknown): SavedServiceSummary | null => {
+    if (!isObjectRecord(value)) {
+      return null;
+    }
+
+    const fileName = typeof value.fileName === "string" ? value.fileName.trim() : "";
+    const serviceName = typeof value.serviceName === "string" ? value.serviceName.trim() : "";
+    const savedAt = typeof value.savedAt === "string" ? value.savedAt.trim() : "";
+    const itemCount = typeof value.itemCount === "number" && Number.isInteger(value.itemCount) && value.itemCount >= 0 ? value.itemCount : null;
+
+    if (fileName.length === 0 || serviceName.length === 0 || savedAt.length === 0 || itemCount === null) {
+      return null;
+    }
+
+    return {
+      fileName,
+      serviceName,
+      savedAt,
+      itemCount
+    };
+  };
+
+  const parsePersistedPreviewItem = (value: unknown): PersistedPreviewItem | null => {
+    if (!isObjectRecord(value)) {
+      return null;
+    }
+
+    const order = typeof value.order === "number" && Number.isInteger(value.order) && value.order >= 0 ? value.order : null;
+    const pluginType = typeof value.pluginType === "string" ? value.pluginType.trim() : "";
+    const contentId = typeof value.contentId === "string" ? value.contentId.trim() : "";
+    const themeId = typeof value.themeId === "string" ? value.themeId.trim() : value.themeId === null ? null : null;
+    const title = typeof value.title === "string" && value.title.trim().length > 0 ? value.title.trim() : `${pluginType} • ${contentId}`;
+    const warnings = Array.isArray(value.warnings)
+      ? value.warnings.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0).map((entry) => entry.trim())
+      : [];
+
+    if (order === null || pluginType.length === 0 || contentId.length === 0) {
+      return null;
+    }
+
+    return {
+      order,
+      pluginType,
+      contentId,
+      themeId,
+      title,
+      metadata: Object.hasOwn(value, "metadata") ? value.metadata : null,
+      warnings,
+      hasWarning: value.hasWarning === true || warnings.length > 0
+    };
+  };
+
+  const parsePersistedServicePreview = (value: unknown): PersistedServicePreview | null => {
+    if (!isObjectRecord(value)) {
+      return null;
+    }
+
+    const fileName = typeof value.fileName === "string" ? value.fileName.trim() : "";
+    const serviceName = typeof value.serviceName === "string" ? value.serviceName.trim() : "";
+    const savedAt = typeof value.savedAt === "string" ? value.savedAt.trim() : "";
+    const itemCount = typeof value.itemCount === "number" && Number.isInteger(value.itemCount) && value.itemCount >= 0 ? value.itemCount : null;
+    const warningCount =
+      typeof value.warningCount === "number" && Number.isInteger(value.warningCount) && value.warningCount >= 0
+        ? value.warningCount
+        : 0;
+
+    if (fileName.length === 0 || serviceName.length === 0 || savedAt.length === 0 || itemCount === null || !Array.isArray(value.items)) {
+      return null;
+    }
+
+    const items = value.items
+      .map((item) => parsePersistedPreviewItem(item))
+      .filter((item): item is PersistedPreviewItem => item !== null)
+      .sort((left, right) => left.order - right.order);
+
+    if (items.length !== value.items.length) {
+      return null;
+    }
+
+    return {
+      fileName,
+      serviceName,
+      savedAt,
+      itemCount,
+      warningCount,
+      items
+    };
+  };
+
   const parseServiceItemRecord = (value: unknown): ServiceItemSummary | null => {
     if (!isObjectRecord(value)) {
       return null;
@@ -1144,6 +1271,262 @@
       return null;
     } finally {
       isCreatingService = false;
+    }
+  };
+
+  const formatSavedAt = (iso: string): string => {
+    const parsed = new Date(iso);
+
+    if (Number.isNaN(parsed.getTime())) {
+      return iso;
+    }
+
+    return parsed.toLocaleString();
+  };
+
+  const registerPreviewTitles = (preview: PersistedServicePreview) => {
+    const nextTitles = { ...contentTitleById };
+
+    preview.items.forEach((item) => {
+      const contentKey =
+        item.pluginType === customSlidesPluginId
+          ? `${customSlidesPluginId}:${item.contentId}`
+          : item.pluginType === songsPluginId
+            ? `${songsPluginId}:${item.contentId}`
+            : item.contentId;
+
+      nextTitles[contentKey] = item.title;
+    });
+
+    contentTitleById = nextTitles;
+  };
+
+  const refreshSavedServices = async (): Promise<SavedServiceSummary[]> => {
+    savedServicesLoading = true;
+
+    try {
+      const response = await fetch(`${servicesEndpoint}/saved`, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to load saved services (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const payload = (await readJsonSafely(response)) as { files?: unknown[] } | null;
+      const parsed = Array.isArray(payload?.files)
+        ? payload.files.map((entry) => parseSavedServiceSummary(entry)).filter((entry): entry is SavedServiceSummary => entry !== null)
+        : [];
+
+      savedServices = parsed;
+
+      if (selectedSavedFileName && !parsed.some((entry) => entry.fileName === selectedSavedFileName)) {
+        selectedSavedFileName = null;
+      }
+
+      return parsed;
+    } finally {
+      savedServicesLoading = false;
+    }
+  };
+
+  const previewSavedService = async (fileName: string): Promise<PersistedServicePreview | null> => {
+    const response = await fetch(`${servicesEndpoint}/load`, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        fileName,
+        dryRun: true
+      })
+    });
+
+    if (!response.ok) {
+      const errorMessage = await parseErrorMessage(response, `Failed to preview saved service (${response.status})`);
+      throw new Error(errorMessage);
+    }
+
+    const payload = (await readJsonSafely(response)) as { preview?: unknown } | null;
+    const parsed = parsePersistedServicePreview(payload?.preview);
+
+    if (!parsed) {
+      throw new Error("Saved service preview was malformed.");
+    }
+
+    return parsed;
+  };
+
+  const saveCurrentService = async () => {
+    if (serviceSaving) {
+      return;
+    }
+
+    if (!currentService) {
+      serviceMessage = "Create a service before saving.";
+      return;
+    }
+
+    serviceSaving = true;
+    serviceMessage = null;
+    saveConfirmationMessage = null;
+
+    try {
+      const response = await fetch(`${servicesEndpoint}/${currentService.id}/save`, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({})
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to save service (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const payload = (await readJsonSafely(response)) as { fileName?: unknown; warningCount?: unknown } | null;
+      const savedFileName = typeof payload?.fileName === "string" ? payload.fileName : null;
+      const warningCount = typeof payload?.warningCount === "number" ? payload.warningCount : 0;
+
+      saveConfirmationMessage = savedFileName
+        ? `Saved ${currentService.name} to ${savedFileName}${warningCount > 0 ? ` (${warningCount} warning${warningCount === 1 ? "" : "s"})` : ""}.`
+        : `Saved ${currentService.name}.`;
+
+      await refreshSavedServices();
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : "Could not save this service.";
+    } finally {
+      serviceSaving = false;
+    }
+  };
+
+  const openLoadDialog = async () => {
+    loadDialogOpen = true;
+    serviceMessage = null;
+    loadConfirmationMessage = null;
+
+    try {
+      const files = await refreshSavedServices();
+
+      if (files.length === 0) {
+        loadPreview = null;
+        selectedSavedFileName = null;
+        return;
+      }
+
+      const defaultFileName =
+        selectedSavedFileName && files.some((file) => file.fileName === selectedSavedFileName)
+          ? selectedSavedFileName
+          : files[0]?.fileName ?? null;
+
+      selectedSavedFileName = defaultFileName;
+
+      if (!defaultFileName) {
+        loadPreview = null;
+        return;
+      }
+
+      const preview = await previewSavedService(defaultFileName);
+      loadPreview = preview;
+
+      if (preview) {
+        registerPreviewTitles(preview);
+      }
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : "Could not load saved services.";
+      loadPreview = null;
+    }
+  };
+
+  const closeLoadDialog = () => {
+    if (serviceLoading) {
+      return;
+    }
+
+    loadDialogOpen = false;
+    selectedSavedFileName = null;
+    loadPreview = null;
+  };
+
+  const handleSavedFileSelection = async (fileName: string) => {
+    selectedSavedFileName = fileName;
+    loadConfirmationMessage = null;
+
+    try {
+      const preview = await previewSavedService(fileName);
+      loadPreview = preview;
+
+      if (preview) {
+        registerPreviewTitles(preview);
+      }
+    } catch (error) {
+      loadPreview = null;
+      serviceMessage = error instanceof Error ? error.message : "Could not preview this saved service.";
+    }
+  };
+
+  const confirmLoadService = async () => {
+    if (serviceLoading) {
+      return;
+    }
+
+    if (!selectedSavedFileName) {
+      serviceMessage = "Choose a saved service to load.";
+      return;
+    }
+
+    serviceLoading = true;
+    serviceMessage = null;
+
+    try {
+      const response = await fetch(`${servicesEndpoint}/load`, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          fileName: selectedSavedFileName
+        })
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to load service (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const payload = (await readJsonSafely(response)) as { preview?: unknown; service?: unknown } | null;
+      const preview = parsePersistedServicePreview(payload?.preview);
+      const serviceSummary = parseServiceSummary(payload?.service ?? null);
+
+      if (!preview || !serviceSummary) {
+        throw new Error("Saved service response was malformed.");
+      }
+
+      registerPreviewTitles(preview);
+      await loadService(serviceSummary.id);
+
+      loadConfirmationMessage = `Loaded ${serviceSummary.name}${preview.warningCount > 0 ? ` with ${preview.warningCount} warning${preview.warningCount === 1 ? "" : "s"}` : ""}.`;
+      loadDialogOpen = false;
+      selectedSavedFileName = null;
+      loadPreview = null;
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : "Could not load the selected service.";
+    } finally {
+      serviceLoading = false;
+    }
+  };
+
+  const handleGlobalKeydown = (event: KeyboardEvent) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      void saveCurrentService();
     }
   };
 
@@ -2073,7 +2456,7 @@
 
 
   $effect(() => {
-    if (customSlidesEditorOpen || songsEditorOpen || themeManagerOpen || pendingConfirmationOpen) {
+    if (customSlidesEditorOpen || songsEditorOpen || themeManagerOpen || pendingConfirmationOpen || serviceDialogsOpen) {
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -2160,10 +2543,12 @@
 
   $effect(() => {
     void Promise.all([loadPlugins(), loadThemes()]);
+    window.addEventListener("keydown", handleGlobalKeydown);
     connectWebSocket();
 
     return () => {
       clearReconnectTimer();
+      window.removeEventListener("keydown", handleGlobalKeydown);
 
       if (websocket) {
         websocket.close();
@@ -2179,6 +2564,85 @@
 
 <div class="shell">
   <TopNav connectionStatus={connectionStatus} onOpenSettings={openThemeManager} />
+
+  {#if loadDialogOpen}
+    <div
+      class="service-load-overlay"
+      role="presentation"
+      tabindex="-1"
+      onkeydown={(event) => {
+        if (event.key === "Escape") {
+          closeLoadDialog();
+        }
+      }}
+      onclick={(event) => {
+        if (event.currentTarget === event.target) {
+          closeLoadDialog();
+        }
+      }}
+    >
+      <div class="service-load-dialog" role="dialog" aria-modal="true" aria-label="Load saved service">
+        <header>
+          <h2>Load Saved Service</h2>
+          <button type="button" class="close" onclick={closeLoadDialog} disabled={serviceLoading}>Close</button>
+        </header>
+
+        {#if savedServices.length === 0}
+          <p class="empty">No saved services found.</p>
+        {:else}
+          <div class="load-layout">
+            <div class="saved-files" role="listbox" aria-label="Saved service files">
+              {#each savedServices as saved (saved.fileName)}
+                <button
+                  type="button"
+                  class:selected={selectedSavedFileName === saved.fileName}
+                  onclick={() => void handleSavedFileSelection(saved.fileName)}
+                >
+                  <strong>{saved.serviceName}</strong>
+                  <span>{saved.fileName}</span>
+                  <small>{saved.itemCount} items • {formatSavedAt(saved.savedAt)}</small>
+                </button>
+              {/each}
+            </div>
+
+            <div class="preview">
+              {#if loadPreview}
+                <h3>Preview: {loadPreview.serviceName}</h3>
+                <p>{loadPreview.itemCount} items • {loadPreview.warningCount} warnings</p>
+                <ol>
+                  {#each loadPreview.items as item (item.order + ':' + item.pluginType + ':' + item.contentId)}
+                    <li>
+                      <div>
+                        <strong>{item.title}</strong>
+                        <small>{item.pluginType} • {item.contentId}</small>
+                        {#if item.themeId}
+                          <small>Theme {item.themeId}</small>
+                        {/if}
+                        {#if item.hasWarning}
+                          <small class="warning">Warning: {item.warnings.join(", ")}</small>
+                        {/if}
+                      </div>
+                    </li>
+                  {/each}
+                </ol>
+              {:else}
+                <p class="empty">Choose a saved service to preview.</p>
+              {/if}
+            </div>
+          </div>
+        {/if}
+
+        <footer>
+          <button type="button" class="secondary" onclick={() => void refreshSavedServices()} disabled={savedServicesLoading || serviceLoading}>
+            Refresh List
+          </button>
+          <button type="button" onclick={() => void confirmLoadService()} disabled={!selectedSavedFileName || serviceLoading}>
+            {serviceLoading ? "Loading..." : "Load Service"}
+          </button>
+        </footer>
+      </div>
+    </div>
+  {/if}
 
   {#if pendingConfirmationCopy}
     <div
@@ -2333,10 +2797,26 @@
             {/if}
           </p>
         </div>
-        <button type="button" disabled={isCreatingService} onclick={createService}>
-          {isCreatingService ? "Creating..." : "Create Service"}
-        </button>
+        <div class="service-toolbar-actions">
+          <button type="button" class="secondary" disabled={!currentService || serviceSaving} onclick={() => void saveCurrentService()}>
+            {serviceSaving ? "Saving..." : "Save"}
+          </button>
+          <button type="button" class="secondary" disabled={serviceLoading || savedServicesLoading} onclick={() => void openLoadDialog()}>
+            {serviceLoading || savedServicesLoading ? "Loading..." : "Load"}
+          </button>
+          <button type="button" disabled={isCreatingService} onclick={createService}>
+            {isCreatingService ? "Creating..." : "Create Service"}
+          </button>
+        </div>
       </div>
+
+      {#if saveConfirmationMessage}
+        <p class="service-message success">{saveConfirmationMessage}</p>
+      {/if}
+
+      {#if loadConfirmationMessage}
+        <p class="service-message success">{loadConfirmationMessage}</p>
+      {/if}
 
       {#if serviceMessage}
         <p class="service-message">{serviceMessage}</p>
@@ -2392,7 +2872,8 @@
 
   .confirm-overlay,
   .theme-manager-overlay,
-  .editor-overlay {
+  .editor-overlay,
+  .service-load-overlay {
     position: fixed;
     inset: 0;
     background: rgba(2, 6, 23, 0.75);
@@ -2468,6 +2949,158 @@
     z-index: 20;
   }
 
+  .service-load-overlay {
+    z-index: 35;
+  }
+
+  .service-load-dialog {
+    width: min(1000px, 100%);
+    max-height: 90vh;
+    overflow: auto;
+    border: 1px solid #334155;
+    border-radius: 0.75rem;
+    background: #0f172a;
+    box-shadow: 0 24px 48px rgba(2, 6, 23, 0.45);
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .service-load-dialog header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .service-load-dialog header h2 {
+    margin: 0;
+    color: #f8fafc;
+    font-size: 1rem;
+  }
+
+  .service-load-dialog .close,
+  .service-load-dialog footer button {
+    border: 1px solid #334155;
+    border-radius: 0.45rem;
+    background: #1e293b;
+    color: #e2e8f0;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.35rem 0.65rem;
+    cursor: pointer;
+  }
+
+  .service-load-dialog footer button.secondary {
+    background: #0f172a;
+  }
+
+  .service-load-dialog footer button:disabled,
+  .service-load-dialog .close:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .service-load-dialog .load-layout {
+    display: grid;
+    grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+    gap: 0.75rem;
+    min-height: 320px;
+  }
+
+  .service-load-dialog .saved-files {
+    border: 1px solid #334155;
+    border-radius: 0.6rem;
+    background: #0b1220;
+    padding: 0.45rem;
+    display: grid;
+    gap: 0.45rem;
+    overflow: auto;
+  }
+
+  .service-load-dialog .saved-files button {
+    text-align: left;
+    border: 1px solid #334155;
+    border-radius: 0.5rem;
+    background: #111827;
+    color: #e2e8f0;
+    padding: 0.45rem 0.5rem;
+    cursor: pointer;
+    display: grid;
+    gap: 0.15rem;
+  }
+
+  .service-load-dialog .saved-files button.selected {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 1px #0ea5e9 inset;
+  }
+
+  .service-load-dialog .saved-files button span,
+  .service-load-dialog .saved-files button small {
+    color: #94a3b8;
+    font-size: 0.76rem;
+  }
+
+  .service-load-dialog .preview {
+    border: 1px solid #334155;
+    border-radius: 0.6rem;
+    background: #0b1220;
+    padding: 0.6rem;
+    overflow: auto;
+  }
+
+  .service-load-dialog .preview h3 {
+    margin: 0;
+    font-size: 0.9rem;
+    color: #f8fafc;
+  }
+
+  .service-load-dialog .preview p {
+    margin: 0.35rem 0 0.6rem;
+    color: #94a3b8;
+    font-size: 0.8rem;
+  }
+
+  .service-load-dialog .preview ol {
+    margin: 0;
+    padding-left: 1rem;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .service-load-dialog .preview li {
+    color: #e2e8f0;
+    font-size: 0.82rem;
+  }
+
+  .service-load-dialog .preview li div {
+    display: grid;
+    gap: 0.1rem;
+  }
+
+  .service-load-dialog .preview li small {
+    color: #94a3b8;
+    font-size: 0.72rem;
+  }
+
+  .service-load-dialog .preview li small.warning {
+    color: #fca5a5;
+  }
+
+  .service-load-dialog .empty {
+    color: #94a3b8;
+    font-size: 0.85rem;
+    margin: 0;
+  }
+
+  .service-load-dialog footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.45rem;
+  }
+
   .editor-dialog {
     width: min(900px, 100%);
     max-height: 90vh;
@@ -2535,6 +3168,20 @@
     white-space: nowrap;
   }
 
+  .service-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .service-toolbar button.secondary {
+    border-color: #334155;
+    background: #1e293b;
+    color: #e2e8f0;
+  }
+
   .service-toolbar button:disabled {
     opacity: 0.65;
     cursor: not-allowed;
@@ -2548,6 +3195,12 @@
     color: #cbd5e1;
     font-size: 0.8rem;
     padding: 0.45rem 0.6rem;
+  }
+
+  .service-message.success {
+    border-color: #14532d;
+    background: #052e16;
+    color: #dcfce7;
   }
 
   :global([aria-label="Service builder panel"]) {

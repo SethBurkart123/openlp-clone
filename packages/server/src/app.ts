@@ -53,6 +53,7 @@ export interface CreateAppOptions {
   liveEngine?: LiveEngine;
   customSlidesStore?: CustomSlidesStore;
   songsStore?: SongsStore;
+  servicesDirectory?: string | undefined;
 }
 
 const defaultPlugins = [customSlidesPlugin, songsPlugin, imagesPlugin, mediaPlugin];
@@ -109,7 +110,16 @@ export const createApp = (options: CreateAppOptions = {}) => {
       songsStore
     })
   );
-  app.route("/api/services", createServiceRoutes({ serviceStore }));
+  app.route(
+    "/api/services",
+    createServiceRoutes({
+      serviceStore,
+      customSlidesStore,
+      songsStore,
+      themeStore,
+      servicesDirectory: options.servicesDirectory
+    })
+  );
   app.route("/api/live", createLiveRoutes({ liveEngine }));
   app.route("/display", createDisplayRoutes());
 
