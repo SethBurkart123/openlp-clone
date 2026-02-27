@@ -8,8 +8,10 @@
     onPluginSelect?: (pluginId: string) => void;
     onAddToService?: (input: AddToServiceInput) => void;
     addingContentId: string | null;
-    managePluginId?: string;
+    managePluginIds?: string[];
     deletingContentId?: string | null;
+    songSearchQuery?: string;
+    onSongSearchQueryChange?: (query: string) => void;
     onCreateItem?: () => void;
     onEditItem?: (item: LibraryItemSummary) => void;
     onDeleteItem?: (item: LibraryItemSummary) => void;
@@ -22,14 +24,22 @@
     onPluginSelect,
     onAddToService,
     addingContentId,
-    managePluginId,
+    managePluginIds = [],
     deletingContentId = null,
+    songSearchQuery = "",
+    onSongSearchQueryChange,
     onCreateItem,
     onEditItem,
     onDeleteItem
   }: Props = $props();
 
-  const canManageSelectedPlugin = $derived.by(() => selectedPlugin?.id === managePluginId);
+  const canManageSelectedPlugin = $derived.by(() => {
+    if (!selectedPlugin?.id) {
+      return false;
+    }
+
+    return managePluginIds.includes(selectedPlugin.id);
+  });
 
   const hasPlugins = $derived.by(() => plugins.length > 0);
 
@@ -96,6 +106,19 @@
             <button type="button" class="create-button" onclick={() => onCreateItem?.()}>Create</button>
           {/if}
         </div>
+
+        {#if selectedPlugin.id === "songs"}
+          <label class="search-field">
+            <span>Search songs</span>
+            <input
+              aria-label="Search songs"
+              type="search"
+              value={songSearchQuery}
+              placeholder="Search by title or lyrics"
+              oninput={(event) => onSongSearchQueryChange?.((event.currentTarget as HTMLInputElement).value)}
+            />
+          </label>
+        {/if}
 
         {#if selectedLibraryItems.length === 0}
           <div class="empty-state">
@@ -237,6 +260,23 @@
     margin: 0.35rem 0 0;
     color: #cbd5e1;
     font-size: 0.85rem;
+  }
+
+  .search-field {
+    margin-top: 0.7rem;
+    display: grid;
+    gap: 0.3rem;
+    color: #cbd5e1;
+    font-size: 0.8rem;
+  }
+
+  .search-field input {
+    border: 1px solid #334155;
+    border-radius: 0.45rem;
+    background: #111827;
+    color: #f8fafc;
+    font: inherit;
+    padding: 0.38rem 0.5rem;
   }
 
   .empty-state {

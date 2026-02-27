@@ -57,3 +57,32 @@ export const customSlides = sqliteTable("custom_slides", {
   text: text("text").notNull(),
   order: integer("order").notNull()
 });
+
+export const songs = sqliteTable("songs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull(),
+  author: text("author"),
+  key: text("key"),
+  copyright: text("copyright"),
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`)
+});
+
+export const songSections = sqliteTable("song_sections", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  songId: integer("song_id")
+    .notNull()
+    .references(() => songs.id, { onDelete: "cascade" }),
+  type: text("type", {
+    enum: ["verse", "chorus", "bridge", "pre-chorus", "tag", "intro", "outro"]
+  }).notNull(),
+  label: text("label").notNull(),
+  lyrics: text("lyrics").notNull(),
+  order: integer("order").notNull()
+});
+
+export type SongSectionType = (typeof songSections.$inferInsert)["type"];

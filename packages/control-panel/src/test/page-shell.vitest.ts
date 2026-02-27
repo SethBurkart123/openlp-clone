@@ -131,6 +131,18 @@ describe("control-panel shell page", () => {
         );
       }
 
+      if (url.startsWith("/api/plugins/songs") && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            songs: []
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
       if (url.includes("/api/plugins/custom-slides/") && method === "DELETE") {
         const slideSetId = url.split("/").at(-1) ?? "";
 
@@ -361,6 +373,7 @@ describe("control-panel shell page", () => {
     });
 
     await fireEvent.click(screen.getByRole("button", { name: "Delete Welcome" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
       expect(screen.getByText("Deleted Welcome.")).toBeInTheDocument();
@@ -388,6 +401,7 @@ describe("control-panel shell page", () => {
     });
 
     await fireEvent.click(screen.getByRole("button", { name: "Delete Announcements" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
       expect(screen.getByText(/still visible/i)).toBeInTheDocument();
@@ -415,6 +429,7 @@ describe("control-panel shell page", () => {
     });
 
     await fireEvent.click(screen.getByRole("button", { name: "Delete Call to Worship" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
       expect(screen.getByText(/library refresh failed/i)).toBeInTheDocument();
@@ -464,6 +479,12 @@ describe("control-panel shell page", () => {
     });
 
     await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("dialog", { name: "Confirm theme deletion" })).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("dialog", { name: "Confirm theme deletion" }).querySelector(".confirm")!);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(

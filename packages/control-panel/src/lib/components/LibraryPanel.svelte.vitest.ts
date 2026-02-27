@@ -99,11 +99,13 @@ describe("LibraryPanel", () => {
       onPluginSelect: undefined,
       onAddToService,
       addingContentId: null,
-      managePluginId: "custom-slides",
+      managePluginIds: ["custom-slides"],
       deletingContentId: null,
       onCreateItem: undefined,
       onEditItem: undefined,
-      onDeleteItem: undefined
+      onDeleteItem: undefined,
+      songSearchQuery: "",
+      onSongSearchQueryChange: undefined
     });
 
     await fireEvent.click(screen.getByRole("button", { name: "Add Welcome to service" }));
@@ -143,11 +145,13 @@ describe("LibraryPanel", () => {
       onPluginSelect: undefined,
       onAddToService: undefined,
       addingContentId: null,
-      managePluginId: "custom-slides",
+      managePluginIds: ["custom-slides"],
       deletingContentId: null,
       onCreateItem,
       onEditItem,
-      onDeleteItem
+      onDeleteItem,
+      songSearchQuery: "",
+      onSongSearchQueryChange: undefined
     });
 
     await fireEvent.click(screen.getByRole("button", { name: "Create" }));

@@ -16,6 +16,7 @@ import { createInMemoryServiceStore, type ServiceStore } from "./services/store"
 import { createLiveEngine, type LiveEngine } from "./live/live-engine";
 import { createLiveRoutes } from "./live/routes";
 import { createInMemoryCustomSlidesStore, type CustomSlidesStore } from "./plugins/custom-slides-store";
+import { createInMemorySongsStore, type SongsStore } from "./plugins/songs-store";
 
 const isConnectionType = (value: string | undefined): value is ConnectionType => {
   return value === "display" || value === "control";
@@ -51,6 +52,7 @@ export interface CreateAppOptions {
   serviceStore?: ServiceStore;
   liveEngine?: LiveEngine;
   customSlidesStore?: CustomSlidesStore;
+  songsStore?: SongsStore;
 }
 
 const defaultPlugins = [customSlidesPlugin, songsPlugin, imagesPlugin, mediaPlugin];
@@ -71,6 +73,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
 
   const serviceStore = options.serviceStore ?? createInMemoryServiceStore();
   const customSlidesStore = options.customSlidesStore ?? createInMemoryCustomSlidesStore();
+  const songsStore = options.songsStore ?? createInMemorySongsStore();
 
   const pluginManager =
     options.pluginManager ??
@@ -102,7 +105,8 @@ export const createApp = (options: CreateAppOptions = {}) => {
     "/api/plugins",
     createPluginRoutes({
       pluginManager,
-      customSlidesStore
+      customSlidesStore,
+      songsStore
     })
   );
   app.route("/api/services", createServiceRoutes({ serviceStore }));
@@ -144,6 +148,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
     themeStore,
     serviceStore,
     customSlidesStore,
+    songsStore,
     liveEngine,
     pluginManager,
     loadDefaultPlugins: () => loadDefaultPlugins(pluginManager)

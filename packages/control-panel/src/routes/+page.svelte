@@ -5,6 +5,7 @@
   import PreviewPane from "$lib/components/PreviewPane.svelte";
   import LiveControls from "$lib/components/LiveControls.svelte";
   import CustomSlidesEditor from "$lib/components/CustomSlidesEditor.svelte";
+  import SongsEditor from "$lib/components/SongsEditor.svelte";
   import ThemeManager, { type ThemeManagerState } from "$lib/components/ThemeManager.svelte";
   import type { ThemeEditorPayload } from "$lib/components/ThemeEditor.svelte";
   import type {
@@ -22,11 +23,14 @@
 
   const pluginEndpoint = "/api/plugins";
   const customSlidesEndpoint = "/api/plugins/custom-slides";
+  const songsEndpoint = "/api/plugins/songs";
   const themesEndpoint = "/api/themes";
   const servicesEndpoint = "/api/services";
   const liveEndpoint = "/api/live";
   const reconnectDelayMs = 1_500;
   const customSlidesPluginId = "custom-slides";
+  const songsPluginId = "songs";
+  const songSectionTypeOrder: SongSectionType[] = ["verse", "chorus", "bridge", "pre-chorus", "tag", "intro", "outro"];
 
   const initialLiveState: ControlLiveState = {
     state: "idle",
@@ -40,6 +44,14 @@
     version: "0.1.0",
     label: "Custom Slides",
     description: "Create text slides"
+  };
+
+  const fallbackSongsPlugin: PluginSummary = {
+    id: songsPluginId,
+    name: songsPluginId,
+    version: "0.1.0",
+    label: "Songs",
+    description: "Verse-structured song library"
   };
 
   const defaultLibraryTitlesByPlugin: Record<string, string[]> = {
@@ -60,10 +72,46 @@
         item: LibraryItemSummary;
       }
     | {
+        type: "delete-song";
+        item: LibraryItemSummary;
+      }
+    | {
         type: "delete-theme";
         themeId: string;
         title: string;
       };
+
+  interface EditableSongSection {
+    id: string;
+    type: SongSectionType;
+    label: string;
+    lyrics: string;
+  }
+
+  interface SongApiSection {
+    id?: string;
+    type: SongSectionType;
+    label: string;
+    lyrics: string;
+    order: number;
+  }
+
+  interface SongApiSummary {
+    id: string;
+    title: string;
+    author: string | null;
+    key: string | null;
+    copyright: string | null;
+    createdAt: string;
+    updatedAt: string;
+    sectionCount: number;
+  }
+
+  interface SongApiRecord extends SongApiSummary {
+    sections: SongApiSection[];
+  }
+
+  type SongSectionType = "verse" | "chorus" | "bridge" | "pre-chorus" | "tag" | "intro" | "outro";
 
   interface ServiceItemsSnapshot {
     items: ServiceItemSummary[];
@@ -98,6 +146,18 @@
   let customSlidesEditorSlides = $state<Array<{ id: string; text: string }>>([]);
   let customSlidesSaving = $state(false);
   let deletingCustomSlidesId = $state<string | null>(null);
+
+  let songsEditorOpen = $state(false);
+  let songsEditorMode = $state<"create" | "edit">("create");
+  let songsEditingId = $state<string | null>(null);
+  let songsEditorTitle = $state("");
+  let songsEditorAuthor = $state("");
+  let songsEditorKey = $state("");
+  let songsEditorCopyright = $state("");
+  let songsEditorSections = $state<EditableSongSection[]>([]);
+  let songsSaving = $state(false);
+  let deletingSongId = $state<string | null>(null);
+  let songsSearchQuery = $state("");
 
   let currentService = $state<ServiceSummary | null>(null);
   let serviceItems = $state<ServiceItemSummary[]>([]);
@@ -165,6 +225,14 @@
       };
     }
 
+    if (pendingConfirmationAction.type === "delete-song") {
+      return {
+        title: "Confirm song deletion",
+        message: `Delete "${pendingConfirmationAction.item.title}"? This cannot be undone.`,
+        confirmLabel: "Delete"
+      };
+    }
+
     return {
       title: "Confirm theme deletion",
       message: `Delete "${pendingConfirmationAction.title}"? This cannot be undone.`,
@@ -202,6 +270,20 @@
       }
     }
 
+    if (item.pluginType === songsPluginId) {
+      const directKey = `${songsPluginId}:${item.contentId}`;
+
+      if (contentTitleById[directKey]) {
+        return contentTitleById[directKey]!;
+      }
+
+      const fallbackKey = `${songsPluginId}:songs:${item.contentId}`;
+
+      if (contentTitleById[fallbackKey]) {
+        return contentTitleById[fallbackKey]!;
+      }
+    }
+
     return contentTitleById[item.contentId] ?? item.contentId;
   };
 
@@ -219,6 +301,64 @@
     };
   };
 
+  const formatSectionTypeLabel = (sectionType: SongSectionType): string => {
+    return sectionType
+      .split("-")
+      .map((segment: string) => segment[0]?.toUpperCase() + segment.slice(1))
+      .join(" ");
+  };
+
+  const createSongEditorSection = (
+    sectionType: SongSectionType = "verse",
+    overrides: Partial<EditableSongSection> = {}
+  ): EditableSongSection => {
+    return {
+      id: overrides.id ?? crypto.randomUUID(),
+      type: sectionType,
+      label: overrides.label ?? `${formatSectionTypeLabel(sectionType)} ${songsEditorSections.length + 1}`,
+      lyrics: overrides.lyrics ?? ""
+    };
+  };
+
+  const toSongLibraryItem = (song: SongApiSummary): LibraryItemSummary => {
+    return {
+      id: song.id,
+      title: song.title,
+      pluginType: songsPluginId,
+      slideCount: song.sectionCount,
+      createdAt: song.createdAt,
+      updatedAt: song.updatedAt
+    };
+  };
+
+  const applySongsLibraryItems = (items: LibraryItemSummary[]) => {
+    libraryItemsByPlugin = {
+      ...libraryItemsByPlugin,
+      [songsPluginId]: items
+    };
+
+    const nextTitles = { ...contentTitleById };
+
+    Object.keys(nextTitles).forEach((key) => {
+      if (key.startsWith(`${songsPluginId}:`)) {
+        delete nextTitles[key];
+      }
+    });
+
+    items.forEach((item) => {
+      nextTitles[`${songsPluginId}:${item.id}`] = item.title;
+    });
+
+    contentTitleById = nextTitles;
+  };
+
+  const removeSongLibraryItem = (songId: string): LibraryItemSummary[] => {
+    const existing = libraryItemsByPlugin[songsPluginId] ?? [];
+    const next = existing.filter((item) => item.id !== songId);
+    applySongsLibraryItems(next);
+    return existing;
+  };
+
   const mapCustomSlidesLibraryItems = (
     slideSets: Array<{ id: string; title: string; slideCount: number; createdAt: string; updatedAt: string }>
   ): LibraryItemSummary[] => {
@@ -232,6 +372,18 @@
     }));
   };
 
+  interface LoadSongsLibraryOptions {
+    query?: string;
+    surfaceErrors?: boolean;
+    preserveExisting?: boolean;
+    failureMessagePrefix?: string;
+  }
+
+  interface LoadSongsLibraryResult {
+    ok: boolean;
+    items: LibraryItemSummary[];
+  }
+
   interface LoadCustomSlidesLibraryOptions {
     surfaceErrors?: boolean;
     preserveExisting?: boolean;
@@ -242,6 +394,50 @@
     ok: boolean;
     items: LibraryItemSummary[];
   }
+
+  const loadSongsLibrary = async (options: LoadSongsLibraryOptions = {}): Promise<LoadSongsLibraryResult> => {
+    const { query = songsSearchQuery, surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
+    const search = query.trim();
+    const endpoint = search.length > 0 ? `${songsEndpoint}/search?q=${encodeURIComponent(search)}` : songsEndpoint;
+
+    try {
+      const response = await fetch(endpoint, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to load songs (${response.status})`);
+      }
+
+      const payload = (await response.json()) as {
+        songs?: SongApiSummary[];
+      };
+
+      const mapped = (payload.songs ?? []).map((song) => toSongLibraryItem(song));
+      applySongsLibraryItems(mapped);
+
+      return {
+        ok: true,
+        items: mapped
+      };
+    } catch (error) {
+      if (!preserveExisting) {
+        applySongsLibraryItems([]);
+      }
+
+      if (surfaceErrors) {
+        const message = error instanceof Error ? error.message : "Unknown error";
+        serviceMessage = `${failureMessagePrefix ?? "Could not refresh songs library"}: ${message}.`;
+      }
+
+      return {
+        ok: false,
+        items: libraryItemsByPlugin[songsPluginId] ?? []
+      };
+    }
+  };
 
   const applyCustomSlidesLibraryItems = (mapped: LibraryItemSummary[]) => {
     libraryItemsByPlugin = {
@@ -288,7 +484,7 @@
     const nextItems: Record<string, LibraryItemSummary[]> = {};
 
     nextPlugins.forEach((plugin) => {
-      if (plugin.id === customSlidesPluginId) {
+      if (plugin.id === customSlidesPluginId || plugin.id === songsPluginId) {
         nextItems[plugin.id] = libraryItemsByPlugin[plugin.id] ?? [];
         return;
       }
@@ -303,7 +499,12 @@
     Object.values(nextItems)
       .flat()
       .forEach((item) => {
-        const contentKey = item.pluginType === customSlidesPluginId ? `${customSlidesPluginId}:${item.id}` : item.id;
+        const contentKey =
+          item.pluginType === customSlidesPluginId
+            ? `${customSlidesPluginId}:${item.id}`
+            : item.pluginType === songsPluginId
+              ? `${songsPluginId}:${item.id}`
+              : item.id;
         nextTitles[contentKey] = item.title;
       });
 
@@ -989,10 +1190,16 @@
         throw new Error(errorMessage);
       }
 
+      const contentKey =
+        input.pluginType === customSlidesPluginId
+          ? `${customSlidesPluginId}:${input.contentId}`
+          : input.pluginType === songsPluginId
+            ? `${songsPluginId}:${input.contentId}`
+            : input.contentId;
+
       contentTitleById = {
         ...contentTitleById,
-        [input.pluginType === customSlidesPluginId ? `${customSlidesPluginId}:${input.contentId}` : input.contentId]:
-          input.title
+        [contentKey]: input.title
       };
 
       await loadService(ensuredService.id);
@@ -1479,6 +1686,281 @@
     };
   };
 
+  const defaultLabelForSongSection = (sectionType: SongSectionType, index: number): string => {
+    return `${formatSectionTypeLabel(sectionType)} ${index + 1}`;
+  };
+
+  const openCreateSongsEditor = () => {
+    songsEditorOpen = true;
+    songsEditorMode = "create";
+    songsEditingId = null;
+    songsEditorTitle = "";
+    songsEditorAuthor = "";
+    songsEditorKey = "";
+    songsEditorCopyright = "";
+    songsEditorSections = [createSongEditorSection("verse", { label: "Verse 1" })];
+    songsSaving = false;
+  };
+
+  const openEditSongsEditor = async (item: LibraryItemSummary) => {
+    try {
+      songsSaving = false;
+
+      const response = await fetch(`${songsEndpoint}/${item.id}`, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to load song (${response.status})`);
+      }
+
+      const payload = (await response.json()) as SongApiRecord;
+
+      songsEditorOpen = true;
+      songsEditorMode = "edit";
+      songsEditingId = payload.id;
+      songsEditorTitle = payload.title;
+      songsEditorAuthor = payload.author ?? "";
+      songsEditorKey = payload.key ?? "";
+      songsEditorCopyright = payload.copyright ?? "";
+      songsEditorSections = (payload.sections ?? [])
+        .slice()
+        .sort((left, right) => left.order - right.order)
+        .map((section, index) =>
+          createSongEditorSection(section.type, {
+            id: crypto.randomUUID(),
+            label: section.label ?? defaultLabelForSongSection(section.type, index),
+            lyrics: section.lyrics ?? ""
+          })
+        );
+
+      if (songsEditorSections.length === 0) {
+        songsEditorSections = [createSongEditorSection("verse", { label: "Verse 1" })];
+      }
+    } catch {
+      serviceMessage = "Could not load this song.";
+    }
+  };
+
+  const closeSongsEditor = () => {
+    songsEditorOpen = false;
+    songsSaving = false;
+  };
+
+  const updateSongEditorSectionType = (sectionId: string, value: SongSectionType) => {
+    songsEditorSections = songsEditorSections.map((section, index) => {
+      if (section.id !== sectionId) {
+        return section;
+      }
+
+      const nextLabel = section.label.trim().length > 0 ? section.label : defaultLabelForSongSection(value, index);
+
+      return {
+        ...section,
+        type: value,
+        label: nextLabel
+      };
+    });
+  };
+
+  const updateSongEditorSectionLabel = (sectionId: string, value: string) => {
+    songsEditorSections = songsEditorSections.map((section) =>
+      section.id === sectionId
+        ? {
+            ...section,
+            label: value
+          }
+        : section
+    );
+  };
+
+  const updateSongEditorSectionLyrics = (sectionId: string, value: string) => {
+    songsEditorSections = songsEditorSections.map((section) =>
+      section.id === sectionId
+        ? {
+            ...section,
+            lyrics: value
+          }
+        : section
+    );
+  };
+
+  const moveSongEditorSection = (sectionId: string, direction: "up" | "down") => {
+    const index = songsEditorSections.findIndex((section) => section.id === sectionId);
+
+    if (index < 0) {
+      return;
+    }
+
+    const target = direction === "up" ? index - 1 : index + 1;
+
+    if (target < 0 || target >= songsEditorSections.length) {
+      return;
+    }
+
+    const next = [...songsEditorSections];
+    const [moved] = next.splice(index, 1);
+
+    if (!moved) {
+      return;
+    }
+
+    next.splice(target, 0, moved);
+    songsEditorSections = next;
+  };
+
+  const removeSongEditorSection = (sectionId: string) => {
+    const next = songsEditorSections.filter((section) => section.id !== sectionId);
+    songsEditorSections = next.length > 0 ? next : [createSongEditorSection("verse", { label: "Verse 1" })];
+  };
+
+  const saveSongsEditor = async () => {
+    if (songsSaving) {
+      return;
+    }
+
+    const title = songsEditorTitle.trim();
+    const author = songsEditorAuthor.trim();
+    const songKey = songsEditorKey.trim();
+    const copyright = songsEditorCopyright.trim();
+    const sections = songsEditorSections
+      .map((section, index) => ({
+        type: section.type,
+        label: section.label.trim().length > 0 ? section.label.trim() : defaultLabelForSongSection(section.type, index),
+        lyrics: section.lyrics.trim(),
+        order: index
+      }))
+      .filter((section) => section.lyrics.length > 0);
+
+    if (title.length === 0 || sections.length === 0) {
+      serviceMessage = "Song title and at least one section with lyrics are required.";
+      return;
+    }
+
+    songsSaving = true;
+
+    try {
+      const endpoint = songsEditorMode === "edit" && songsEditingId ? `${songsEndpoint}/${songsEditingId}` : songsEndpoint;
+      const method = songsEditorMode === "edit" ? "PUT" : "POST";
+
+      const response = await fetch(endpoint, {
+        method,
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          title,
+          ...(author.length > 0 ? { author } : { author: null }),
+          ...(songKey.length > 0 ? { key: songKey } : { key: null }),
+          ...(copyright.length > 0 ? { copyright } : { copyright: null }),
+          sections
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to save song (${response.status})`);
+      }
+
+      await loadSongsLibrary();
+      serviceMessage = songsEditorMode === "edit" ? "Song updated." : "Song created.";
+      closeSongsEditor();
+    } catch {
+      serviceMessage = "Could not save song.";
+      songsSaving = false;
+    }
+  };
+
+  const confirmDeleteSong = async (item: LibraryItemSummary) => {
+    deletingSongId = item.id;
+    const previousSongItems = removeSongLibraryItem(item.id);
+
+    try {
+      const response = await fetch(`${songsEndpoint}/${item.id}`, {
+        method: "DELETE",
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to delete song (${response.status})`);
+      }
+
+      const refreshResult = await loadSongsLibrary({
+        query: songsSearchQuery,
+        surfaceErrors: true,
+        preserveExisting: true,
+        failureMessagePrefix: `Deleted ${item.title}, but songs refresh failed`
+      });
+
+      if (!refreshResult.ok) {
+        return;
+      }
+
+      if (refreshResult.items.some((libraryItem) => libraryItem.id === item.id)) {
+        applySongsLibraryItems(previousSongItems);
+        serviceMessage = `Delete completed, but ${item.title} is still visible. Please retry or reload.`;
+        return;
+      }
+
+      serviceMessage = `Deleted ${item.title}.`;
+    } catch {
+      applySongsLibraryItems(previousSongItems);
+      serviceMessage = "Could not delete this song.";
+    } finally {
+      deletingSongId = null;
+    }
+  };
+
+  const deleteSong = (item: LibraryItemSummary) => {
+    if (deletingSongId) {
+      return;
+    }
+
+    pendingConfirmationAction = {
+      type: "delete-song",
+      item
+    };
+  };
+
+  const handleSongSearchQueryChange = (query: string) => {
+    songsSearchQuery = query;
+
+    void loadSongsLibrary({
+      query
+    });
+  };
+
+  const openCreateManagedLibraryItem = () => {
+    if (selectedPluginId === songsPluginId) {
+      openCreateSongsEditor();
+      return;
+    }
+
+    openCreateCustomSlidesEditor();
+  };
+
+  const openEditManagedLibraryItem = (item: LibraryItemSummary) => {
+    if (item.pluginType === songsPluginId) {
+      void openEditSongsEditor(item);
+      return;
+    }
+
+    void openEditCustomSlidesEditor(item);
+  };
+
+  const deleteManagedLibraryItem = (item: LibraryItemSummary) => {
+    if (item.pluginType === songsPluginId) {
+      deleteSong(item);
+      return;
+    }
+
+    deleteCustomSlidesSet(item);
+  };
+
   const dismissPendingConfirmation = () => {
     pendingConfirmationAction = null;
   };
@@ -1502,6 +1984,11 @@
       return;
     }
 
+    if (pendingAction.type === "delete-song") {
+      await confirmDeleteSong(pendingAction.item);
+      return;
+    }
+
     await confirmDeleteTheme(pendingAction.themeId, pendingAction.title);
   };
 
@@ -1522,13 +2009,21 @@
       };
 
       const fetchedPlugins = payload.plugins ?? [];
-      plugins = fetchedPlugins.length > 0 ? fetchedPlugins : [fallbackPlugin];
+      plugins = fetchedPlugins.length > 0 ? fetchedPlugins : [fallbackPlugin, fallbackSongsPlugin];
     } catch {
-      plugins = [fallbackPlugin];
+      plugins = [fallbackPlugin, fallbackSongsPlugin];
+    }
+
+    if (!plugins.some((plugin) => plugin.id === customSlidesPluginId)) {
+      plugins = [...plugins, fallbackPlugin];
+    }
+
+    if (!plugins.some((plugin) => plugin.id === songsPluginId)) {
+      plugins = [...plugins, fallbackSongsPlugin];
     }
 
     refreshLibraryItems(plugins);
-    await loadCustomSlidesLibrary();
+    await Promise.all([loadCustomSlidesLibrary(), loadSongsLibrary({ query: songsSearchQuery })]);
 
     if (!selectedPluginId || !plugins.some((plugin) => plugin.id === selectedPluginId)) {
       selectedPluginId = plugins[0]?.id ?? null;
@@ -1578,7 +2073,7 @@
 
 
   $effect(() => {
-    if (customSlidesEditorOpen || themeManagerOpen || pendingConfirmationOpen) {
+    if (customSlidesEditorOpen || songsEditorOpen || themeManagerOpen || pendingConfirmationOpen) {
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -1769,21 +2264,61 @@
     </div>
   {/if}
 
+  {#if songsEditorOpen}
+    <div class="editor-overlay" role="presentation">
+      <div class="editor-dialog" role="dialog" aria-modal="true" aria-label="Songs editor dialog">
+        <SongsEditor
+          title={songsEditorTitle}
+          author={songsEditorAuthor}
+          songKey={songsEditorKey}
+          copyright={songsEditorCopyright}
+          sections={songsEditorSections}
+          isSaving={songsSaving}
+          saveLabel={songsEditorMode === "edit" ? "Save Song" : "Create Song"}
+          onTitleChange={(value) => {
+            songsEditorTitle = value;
+          }}
+          onAuthorChange={(value) => {
+            songsEditorAuthor = value;
+          }}
+          onKeyChange={(value) => {
+            songsEditorKey = value;
+          }}
+          onCopyrightChange={(value) => {
+            songsEditorCopyright = value;
+          }}
+          onAddSection={() => {
+            songsEditorSections = [...songsEditorSections, createSongEditorSection("verse")];
+          }}
+          onSectionTypeChange={updateSongEditorSectionType}
+          onSectionLabelChange={updateSongEditorSectionLabel}
+          onSectionLyricsChange={updateSongEditorSectionLyrics}
+          onMoveSection={moveSongEditorSection}
+          onRemoveSection={removeSongEditorSection}
+          onCancel={closeSongsEditor}
+          onSave={saveSongsEditor}
+        />
+      </div>
+    </div>
+  {/if}
+
   <main class="layout">
     <LibraryPanel
       plugins={plugins}
       {selectedPluginId}
       {libraryItemsByPlugin}
       {addingContentId}
-      managePluginId={customSlidesPluginId}
-      deletingContentId={deletingCustomSlidesId}
+      managePluginIds={[customSlidesPluginId, songsPluginId]}
+      deletingContentId={deletingCustomSlidesId ?? deletingSongId}
+      songSearchQuery={songsSearchQuery}
+      onSongSearchQueryChange={handleSongSearchQueryChange}
       onPluginSelect={(pluginId) => {
         selectedPluginId = pluginId;
       }}
       onAddToService={addItemToService}
-      onCreateItem={openCreateCustomSlidesEditor}
-      onEditItem={openEditCustomSlidesEditor}
-      onDeleteItem={deleteCustomSlidesSet}
+      onCreateItem={openCreateManagedLibraryItem}
+      onEditItem={openEditManagedLibraryItem}
+      onDeleteItem={deleteManagedLibraryItem}
     />
 
     <section class="service-column" aria-label="Service management panel">

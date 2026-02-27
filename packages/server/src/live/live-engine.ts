@@ -1,5 +1,6 @@
 import type { ResolvedSlide, SlideResolverRequest, ThemeDefinition } from "@worship-presenter/core";
 import { renderCustomSlide } from "@worship-presenter/plugin-custom-slides";
+import { renderSongSlide } from "@worship-presenter/plugin-songs";
 import type { PluginManager } from "../plugin-manager";
 import type { ServiceStore, ServiceWithItems, ServiceItemRecord } from "../services/store";
 import type { ThemeStore } from "../themes/store";
@@ -514,6 +515,26 @@ export class LiveEngine {
           content: {
             title,
             text
+          },
+          ...(item.themeId ? { themeId: item.themeId } : {})
+        },
+        theme
+      );
+    } else if (item.pluginType === "songs") {
+      const sectionContent = typeof resolved.content === "object" && resolved.content !== null ? (resolved.content as Record<string, unknown>) : {};
+
+      html = await renderSongSlide(
+        {
+          id: slideId,
+          pluginType: item.pluginType,
+          title,
+          content: {
+            title,
+            text,
+            songTitle: typeof sectionContent.songTitle === "string" ? sectionContent.songTitle : title,
+            sectionLabel: typeof sectionContent.sectionLabel === "string" ? sectionContent.sectionLabel : "",
+            sectionType: typeof sectionContent.sectionType === "string" ? sectionContent.sectionType : "verse",
+            lyrics: typeof sectionContent.lyrics === "string" ? sectionContent.lyrics : text
           },
           ...(item.themeId ? { themeId: item.themeId } : {})
         },

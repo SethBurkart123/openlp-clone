@@ -44,12 +44,28 @@ const createLiveApiApp = async () => {
     name: "test-live-resolver-plugin",
     version: "1.0.0",
     initialize(context) {
+      context.registerSlideType(
+        {
+          id: "songs",
+          label: "Songs"
+        },
+        async () => "<div>song renderer</div>"
+      );
+
       context.registerSlideResolver("songs", () => {
         return [
           { id: "songs:1:0", title: "Song 1", text: "Song verse 1" },
           { id: "songs:1:1", title: "Song 1", text: "Song verse 2" }
         ];
       });
+
+      context.registerSlideType(
+        {
+          id: "media",
+          label: "Media"
+        },
+        async () => "<div>media renderer</div>"
+      );
 
       context.registerSlideResolver("media", () => {
         return [{ id: "media:0", title: "Media", text: "Media Slide" }];
