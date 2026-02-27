@@ -1,0 +1,199 @@
+import type {
+  Plugin,
+  PluginContext,
+  PluginEditorInfo,
+  SlideRenderer,
+  SlideType,
+  ThemeEngine
+} from "@worship-presenter/core";
+
+export interface RegisteredSlideType {
+  type: SlideType;
+  renderer: SlideRenderer;
+  pluginName: string;
+}
+
+export interface RegisteredEditor {
+  typeId: string;
+  editor: PluginEditorInfo;
+  pluginName: string;
+}
+
+interface PluginResources {
+  slideTypeIds: Set<string>;
+  editorTypeIds: Set<string>;
+}
+
+export interface PluginManagerOptions<DB = unknown> {
+  db: DB;
+  themeEngine: ThemeEngine;
+}
+
+export class PluginManager<DB = unknown> {
+  private readonly db: DB;
+  private readonly themeEngine: ThemeEngine;
+
+  private readonly plugins = new Map<string, Plugin>();
+  private readonly slideTypes = new Map<string, RegisteredSlideType>();
+  private readonly editors = new Map<string, RegisteredEditor>();
+  private readonly resourcesByPlugin = new Map<string, PluginResources>();
+
+  public constructor(options: PluginManagerOptions<DB>) {
+    this.db = options.db;
+    this.themeEngine = options.themeEngine;
+  }
+
+  public async loadPlugins(plugins: Plugin[]): Promise<void> {
+    for (const plugin of plugins) {
+      await this.registerPlugin(plugin);
+    }
+  }
+
+  public async registerPlugin(plugin: Plugin): Promise<void> {
+    if (this.plugins.has(plugin.name)) {
+      throw new Error(`Plugin "${plugin.name}" is already registered`);
+    }
+
+    const resources: PluginResources = {
+      slideTypeIds: new Set<string>(),
+      editorTypeIds: new Set<string>()
+    };
+
+    const context: PluginContext = {
+      registerSlideType: (type, renderer) => {
+        this.registerSlideType(plugin.name, type, renderer, resources);
+      },
+      registerEditor: (typeId, editor) => {
+        this.registerEditor(plugin.name, typeId, editor, resources);
+      },
+      getDB: <T = DB>() => this.db as unknown as T,
+      getThemeEngine: () => this.themeEngine
+    };
+
+    try {
+      await plugin.initialize(context);
+      this.plugins.set(plugin.name, plugin);
+      this.resourcesByPlugin.set(plugin.name, resources);
+    } catch (error) {
+      this.rollbackResources(resources);
+      await plugin.destroy();
+      throw error;
+    }
+  }
+
+  public async unloadPlugin(pluginName: string): Promise<boolean> {
+    const plugin = this.plugins.get(pluginName);
+
+    if (!plugin) {
+      return false;
+    }
+
+    try {
+      await plugin.destroy();
+    } finally {
+      this.cleanupPluginResources(pluginName);
+      this.plugins.delete(pluginName);
+      this.resourcesByPlugin.delete(pluginName);
+    }
+
+    return true;
+  }
+
+  public async unloadAll(): Promise<void> {
+    for (const pluginName of [...this.plugins.keys()]) {
+      await this.unloadPlugin(pluginName);
+    }
+  }
+
+  public hasPlugin(pluginName: string): boolean {
+    return this.plugins.has(pluginName);
+  }
+
+  public getPlugin(pluginName: string): Plugin | undefined {
+    return this.plugins.get(pluginName);
+  }
+
+  public getPlugins(): Plugin[] {
+    return [...this.plugins.values()];
+  }
+
+  public getSlideType(typeId: string): RegisteredSlideType | undefined {
+    return this.slideTypes.get(typeId);
+  }
+
+  public getSlideTypes(): RegisteredSlideType[] {
+    return [...this.slideTypes.values()];
+  }
+
+  public getEditor(typeId: string): RegisteredEditor | undefined {
+    return this.editors.get(typeId);
+  }
+
+  public getEditors(): RegisteredEditor[] {
+    return [...this.editors.values()];
+  }
+
+  private registerSlideType(
+    pluginName: string,
+    type: SlideType,
+    renderer: SlideRenderer,
+    resources: PluginResources
+  ): void {
+    if (this.slideTypes.has(type.id)) {
+      throw new Error(`Slide type "${type.id}" is already registered`);
+    }
+
+    this.slideTypes.set(type.id, {
+      type,
+      renderer,
+      pluginName
+    });
+
+    resources.slideTypeIds.add(type.id);
+  }
+
+  private registerEditor(
+    pluginName: string,
+    typeId: string,
+    editor: PluginEditorInfo,
+    resources: PluginResources
+  ): void {
+    if (this.editors.has(typeId)) {
+      throw new Error(`Editor for type "${typeId}" is already registered`);
+    }
+
+    this.editors.set(typeId, {
+      typeId,
+      editor,
+      pluginName
+    });
+
+    resources.editorTypeIds.add(typeId);
+  }
+
+  private cleanupPluginResources(pluginName: string): void {
+    const resources = this.resourcesByPlugin.get(pluginName);
+
+    if (!resources) {
+      return;
+    }
+
+    for (const typeId of resources.slideTypeIds) {
+      this.slideTypes.delete(typeId);
+    }
+
+    for (const typeId of resources.editorTypeIds) {
+      this.editors.delete(typeId);
+    }
+  }
+
+  private rollbackResources(resources: PluginResources): void {
+    for (const typeId of resources.slideTypeIds) {
+      this.slideTypes.delete(typeId);
+    }
+
+    for (const typeId of resources.editorTypeIds) {
+      this.editors.delete(typeId);
+    }
+  }
+}

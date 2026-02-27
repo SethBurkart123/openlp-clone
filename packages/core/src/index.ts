@@ -1,12 +1,18 @@
 export type BackgroundType = "solid" | "gradient" | "image";
 export type TextAlign = "left" | "center" | "right";
 
+export interface BackgroundGradient {
+  type: "linear" | "radial";
+  colors: string[];
+  angle?: number;
+}
+
 export interface ThemeDefinition {
   id: string;
   name: string;
   backgroundType: BackgroundType;
   backgroundColor?: string;
-  backgroundGradient?: string;
+  backgroundGradient?: BackgroundGradient;
   backgroundImage?: string;
   fontFamily: string;
   fontSize: number;
@@ -52,5 +58,5 @@ export interface Plugin {
   name: string;
   version: string;
   initialize(context: PluginContext): Promise<void> | void;
-  destroy?(): Promise<void> | void;
+  destroy(): Promise<void> | void;
 }

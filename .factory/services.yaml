@@ -5,7 +5,7 @@ commands:
   typecheck: bun run typecheck
   lint: bun run lint
   db:generate: bunx drizzle-kit generate
-  db:migrate: bun run packages/server/src/db/migrate.ts
+  db:migrate: bun run --filter @worship-presenter/server db:migrate
 
 services:
   server:
