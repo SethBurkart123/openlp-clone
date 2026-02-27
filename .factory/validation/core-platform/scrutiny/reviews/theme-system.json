@@ -1,0 +1,28 @@
+{
+  "featureId": "theme-system",
+  "reviewedAt": "2026-02-27T05:30:05Z",
+  "commitId": "09e6faf45af8303ec2d8462736ee736debfb62fa",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The implementation delivers the requested theme CRUD routes, default-theme enforcement, core ThemeEngine resolution precedence, and theme CSS generation for solid/gradient/image themes. However, malformed theme IDs are incorrectly accepted by route/store parsing, which can target unintended records for read/update/delete operations.",
+    "issues": [
+      {
+        "file": "packages/server/src/themes/routes.ts",
+        "line": 153,
+        "severity": "blocking",
+        "description": "Theme ID validation uses Number.parseInt(), so malformed IDs like '/api/themes/1abc' are accepted and coerced to ID 1 instead of rejected as invalid. This allows unintended theme lookup/update/delete against the wrong resource."
+      },
+      {
+        "file": "packages/server/src/themes/store.ts",
+        "line": 52,
+        "severity": "blocking",
+        "description": "Store-level parseThemeId() also uses Number.parseInt() with the same coercion behavior (e.g., '1abc' => 1), reinforcing the malformed-ID acceptance bug across update/delete/get operations."
+      }
+    ]
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": null,
+  "summary": "Feature coverage is broadly complete for theme CRUD, default fallback guarantees, resolution logic, and CSS generation/tests, but review fails due to blocking ID parsing validation defects that permit malformed IDs to operate on unintended theme records."
+}

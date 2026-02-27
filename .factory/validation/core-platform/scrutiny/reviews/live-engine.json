@@ -1,0 +1,28 @@
+{
+  "featureId": "live-engine",
+  "reviewedAt": "2026-02-27T05:48:47Z",
+  "commitId": "8fc8f1c",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature wires live APIs, state machine transitions, websocket broadcasting, preload messages, and control-panel live controls with good boundary handling. However, one blocking mismatch remains: the live engine is hard-coded to synthetic slide counts/content for non-custom plugins and does not resolve actual plugin content, so live output can diverge from real service item content and plugin-defined slide structures.",
+    "issues": [
+      {
+        "file": "packages/server/src/live/live-engine.ts",
+        "line": 10,
+        "severity": "blocking",
+        "description": "Live slide generation is synthetic and plugin-agnostic for most content: `slideCountsByPluginType` and `defaultSlideCount` hard-code counts (songs=4, images=1, media=1, default=3), and `createSlide()` builds text as `${baseLabel} • ${item.contentId}\\nSlide ${slideIndex + 1}` instead of resolving actual plugin content. This violates the feature expectation that live output should reflect real item slides/content and that plugin resolution drives rendering/navigation (see lines 10-17, 127-143, 376-407)."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "knowledge",
+      "observation": "Shared architecture docs currently state display rendering uses plugin-provided renderers, but there is no documented guidance for live-engine content resolution contracts (how service items map to concrete slide payloads/counts per plugin), which likely contributed to this synthetic fallback implementation.",
+      "evidence": "architecture.md says displays render plugin-provided content (`.factory/library/architecture.md:11,22,32-33`), while this feature commit uses hard-coded slide counts/content in live engine (`packages/server/src/live/live-engine.ts:10-17,127-143,385-402`)."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Review failed with one blocking issue: the live engine does not resolve actual plugin/service content for non-custom items and instead emits synthetic slide payloads, so expected live behavior is not fully implemented." 
+}

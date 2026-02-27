@@ -1,0 +1,22 @@
+{
+  "featureId": "control-panel-shell",
+  "reviewedAt": "2026-02-27T05:34:59.386693+00:00",
+  "commitId": "11d4f5f",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "The feature implementation satisfies the control-panel shell requirements for SPA layout, plugin-tab rendering from /api/plugins, empty states, and WebSocket connection/reconnect handling using Svelte 5 runes. Required regions and controls are present, and targeted component/page/server tests were added to cover the shell behavior and plugin metadata endpoint.",
+    "issues": [
+      {
+        "file": "packages/control-panel/src/routes/+page.svelte",
+        "line": 155,
+        "severity": "non_blocking",
+        "description": "The close handler always calls scheduleReconnect(), including when the component intentionally closes the socket during $effect cleanup (lines 175-178). This can schedule a reconnect after unmount/navigation and leave an unnecessary background reconnect attempt."
+      }
+    ]
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed commit 11d4f5f for control-panel-shell: behavior aligns with description and expectedBehavior, including shell layout, plugin tabs, empty-state guidance, and websocket status wiring. No blocking defects found; one non-blocking reconnect-on-cleanup edge case was noted."
+}

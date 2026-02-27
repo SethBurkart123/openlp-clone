@@ -36,4 +36,5 @@ Testing surface, tools, URLs, setup steps, isolation notes, and known quirks.
 4. Open display view in separate browser window
 
 ## Known Quirks
-- (none yet)
+- Port 4100 may already be occupied by a healthy server between worker sessions; if start fails with EADDRINUSE, run the server healthcheck first and reuse the running service when healthy.
+- Browser WebSocket clients cannot set custom upgrade headers (for example, `x-client-id`), so reconnect identity must use query params, cookies, or an in-band first message protocol.

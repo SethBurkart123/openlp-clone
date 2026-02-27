@@ -1,0 +1,28 @@
+{
+  "featureId": "websocket-sync-engine",
+  "reviewedAt": "2026-02-27T05:29:16Z",
+  "commitId": "af11555ea7fb30847422088af5c5ad9f87c6a2f4",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The WebSocket endpoint, room pub/sub, typed envelope handling, connection tracking, and late-joiner/idle hydration are implemented and covered by tests, but reconnection detection is not actually achievable for browser clients because the server relies on custom request headers that browser WebSocket constructors cannot send.",
+    "issues": [
+      {
+        "file": "packages/server/src/app.ts",
+        "line": 106,
+        "severity": "blocking",
+        "description": "Reconnection detection depends on `x-client-id`/`x-connection-type` headers (`c.req.header(...)` in `/ws` upgrade), but the real browser clients create sockets with `new WebSocket(url)` and cannot attach custom headers (control panel: `packages/control-panel/src/routes/+page.svelte:924`, display: `packages/display/public/index.html:809`). As a result, `requestedClientId` is always absent for these clients, `WebSocketSyncEngine.handleOpen` generates a new `clientId` each time (`packages/server/src/websocket/sync-engine.ts:100`), and `reconnected` will never be true in normal browser reconnect flows. This misses the feature requirement for reconnection detection." 
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "knowledge",
+      "observation": "Shared docs do not capture a key WebSocket client-identity constraint: browser clients cannot set custom headers on WebSocket connections, so identity/reconnect semantics must use another transport (e.g., query param, cookie, or first-message handshake).",
+      "evidence": "Server expects headers in `packages/server/src/app.ts:106-107`, while browser clients connect via `new WebSocket(...)` in `packages/control-panel/src/routes/+page.svelte:924` and `packages/display/public/index.html:809`; AGENTS only states typed message envelope (`/Users/sethburkart/.factory/missions/53058e95-a1df-4697-a0fe-6e901ad7de24/AGENTS.md:66`) and user-testing lists WS URL but no identity mechanism (`.factory/library/user-testing.md:28-30`)."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Review failed due to one blocking issue: reconnect detection is implemented in engine logic but not reachable by real browser clients because the current `/ws` contract requires custom headers that browsers cannot send." 
+}

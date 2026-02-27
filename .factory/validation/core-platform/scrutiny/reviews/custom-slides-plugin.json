@@ -1,0 +1,39 @@
+{
+  "featureId": "custom-slides-plugin",
+  "reviewedAt": "2026-02-27T05:40:35Z",
+  "commitId": "3edf178009586d42c9eea7c893ecaef85031e068",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The implementation covers most end-to-end behavior (plugin registration, custom-slides CRUD routes/store, control-panel create/edit/delete flows, live rendering, and per-item theme assignment), but there is a blocking data-integrity defect in delete behavior: deleting a custom slide set does not cascade-delete rows in custom_slides because SQLite foreign keys are never enabled on connections.",
+    "issues": [
+      {
+        "file": "packages/server/src/db/client.ts",
+        "line": 21,
+        "severity": "blocking",
+        "description": "Database connections set only PRAGMA journal_mode=WAL and never enable PRAGMA foreign_keys=ON. The feature relies on ON DELETE CASCADE for custom_slides.set_id -> custom_slide_sets.id, but SQLite keeps foreign-key enforcement disabled by default."
+      },
+      {
+        "file": "packages/server/src/plugins/custom-slides-store.ts",
+        "line": 255,
+        "severity": "blocking",
+        "description": "deleteSlideSet() deletes only from custom_slide_sets and depends on FK cascade for child cleanup. With foreign keys disabled, custom_slides rows are orphaned after delete. Verified by reproducing with initializeDatabase + createCustomSlidesStore: create set with 2 slides, delete set, then SELECT count(*) FROM custom_slides still returns 2."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "conventions",
+      "observation": "Project conventions/docs do not currently state that SQLite foreign keys must be enabled for every connection, despite schema usage of ON DELETE CASCADE. This gap can cause silent data-integrity regressions in any table relying on FK actions.",
+      "evidence": "Schema defines cascades (e.g., packages/server/src/db/schema.ts:56 and packages/server/drizzle/0002_pretty_supreme_intelligence.sql:13), while connection setup omits foreign_keys pragma (packages/server/src/db/client.ts:21)."
+    },
+    {
+      "area": "knowledge",
+      "observation": "Validation/test knowledge does not explicitly call out relational-integrity checks for delete paths that rely on cascades; current custom-slides delete test verifies parent removal from listing but not child-row cleanup.",
+      "evidence": "Delete API test exists at packages/server/test/custom-slides-api.test.ts:174, but it only checks /api/plugins/custom-slides list length and does not assert custom_slides table cleanup."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "FAIL: Feature is close to complete functionally, but a blocking DB integrity bug remains—deleting custom slide sets leaves orphan custom_slides rows due to SQLite foreign keys not being enabled on connections."
+}
