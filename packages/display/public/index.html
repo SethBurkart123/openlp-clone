@@ -38,12 +38,58 @@
         position: absolute;
         inset: 0;
         opacity: 0;
-        transition: opacity 320ms ease;
-        will-change: opacity;
+        transform: translate3d(0, 0, 0);
+        transition-property: opacity, transform;
+        transition-duration: var(--transition-duration-ms, 300ms);
+        transition-timing-function: ease;
+        will-change: opacity, transform;
       }
 
       .slide-layer.active {
         opacity: 1;
+        transform: translate3d(0, 0, 0);
+      }
+
+      .display-root.transition-cut .slide-layer {
+        transition-duration: 0ms;
+      }
+
+      .display-root.transition-fade .slide-layer.entering {
+        opacity: 1;
+      }
+
+      .display-root.transition-fade .slide-layer.exiting {
+        opacity: 0;
+      }
+
+      .display-root.transition-slide-left .slide-layer.entering {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+      }
+
+      .display-root.transition-slide-left .slide-layer.exiting {
+        opacity: 1;
+        transform: translate3d(-100%, 0, 0);
+      }
+
+      .display-root.transition-slide-left .slide-layer.pre-enter {
+        opacity: 1;
+        transform: translate3d(100%, 0, 0);
+      }
+
+      .display-root.transition-slide-right .slide-layer.entering {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+      }
+
+      .display-root.transition-slide-right .slide-layer.exiting {
+        opacity: 1;
+        transform: translate3d(100%, 0, 0);
+      }
+
+      .display-root.transition-slide-right .slide-layer.pre-enter {
+        opacity: 1;
+        transform: translate3d(-100%, 0, 0);
       }
 
       .slide-surface {
@@ -138,6 +184,11 @@
         const MODE_LIVE = "live";
         const MODE_BLANK = "blank";
 
+        const TRANSITION_CUT = "cut";
+        const TRANSITION_FADE = "fade";
+        const TRANSITION_SLIDE_LEFT = "slide-left";
+        const TRANSITION_SLIDE_RIGHT = "slide-right";
+
         const slideCache = new Map();
         const preloadedAssets = new Set();
         const fetchedSlideDataUrls = new Set();
@@ -151,7 +202,9 @@
           liveState: {
             state: "idle",
             slide: null,
-            blanked: false
+            blanked: false,
+            transitionType: TRANSITION_FADE,
+            transitionDurationMs: 300
           }
         };
 
@@ -414,6 +467,39 @@
           root.classList.add(`mode-${mode}`);
         };
 
+        const normalizeTransitionType = (value) => {
+          if (
+            value === TRANSITION_CUT ||
+            value === TRANSITION_FADE ||
+            value === TRANSITION_SLIDE_LEFT ||
+            value === TRANSITION_SLIDE_RIGHT
+          ) {
+            return value;
+          }
+
+          return TRANSITION_FADE;
+        };
+
+        const setTransitionType = (value) => {
+          const transitionType = normalizeTransitionType(value);
+
+          root.classList.remove(
+            "transition-cut",
+            "transition-fade",
+            "transition-slide-left",
+            "transition-slide-right"
+          );
+          root.classList.add(`transition-${transitionType}`);
+
+          return transitionType;
+        };
+
+        const setTransitionDuration = (durationMs) => {
+          const duration = Number.isFinite(durationMs) && durationMs >= 0 ? Math.round(durationMs) : 300;
+          root.style.setProperty("--transition-duration-ms", `${duration}ms`);
+          return duration;
+        };
+
         const setConnectionStatus = (status) => {
           root.dataset.connection = status;
 
@@ -439,23 +525,45 @@
           }
         };
 
-        const renderLiveSlide = (slide, useTransition = true) => {
+        const renderLiveSlide = (slide, useTransition = true, transitionType = TRANSITION_FADE) => {
           const rendered = getCachedOrRenderedSlide(slide);
 
           const incoming = STATE.activeLayer === "a" ? layerB : layerA;
           const outgoing = STATE.activeLayer === "a" ? layerA : layerB;
 
+          incoming.classList.remove("entering", "exiting", "pre-enter");
+          outgoing.classList.remove("entering", "exiting", "pre-enter");
+
           writeRenderedSlideToLayer(incoming, rendered);
 
-          if (!STATE.hasRenderedLiveSlide || !useTransition) {
+          const effectiveTransition = normalizeTransitionType(transitionType);
+          const shouldAnimate = STATE.hasRenderedLiveSlide && useTransition && effectiveTransition !== TRANSITION_CUT;
+
+          if (!shouldAnimate) {
             incoming.classList.add("active");
             outgoing.classList.remove("active");
           } else {
-            incoming.classList.remove("active");
+            if (effectiveTransition === TRANSITION_SLIDE_LEFT || effectiveTransition === TRANSITION_SLIDE_RIGHT) {
+              incoming.classList.add("pre-enter", "active");
+              outgoing.classList.add("active");
+            } else {
+              incoming.classList.remove("active");
+              outgoing.classList.add("active");
+            }
 
             requestAnimationFrame(() => {
-              incoming.classList.add("active");
+              incoming.classList.add("active", "entering");
+              incoming.classList.remove("pre-enter");
+              outgoing.classList.add("exiting");
               outgoing.classList.remove("active");
+
+              const cleanup = () => {
+                incoming.classList.remove("entering", "pre-enter");
+                outgoing.classList.remove("exiting", "pre-enter", "active");
+                incoming.removeEventListener("transitionend", cleanup);
+              };
+
+              incoming.addEventListener("transitionend", cleanup);
             });
           }
 
@@ -479,6 +587,11 @@
           return {
             state: payload.state,
             blanked: payload.blanked,
+            transitionType: normalizeTransitionType(payload.transitionType),
+            transitionDurationMs:
+              typeof payload.transitionDurationMs === "number" && Number.isFinite(payload.transitionDurationMs)
+                ? payload.transitionDurationMs
+                : 300,
             slide: Object.hasOwn(payload, "slide") ? payload.slide : null,
             nextSlide: payload.nextSlide
           };
@@ -692,11 +805,16 @@
         const applyLiveState = (state, useTransition = true) => {
           STATE.liveState = state;
 
+          const transitionType = setTransitionType(state.transitionType);
+          const transitionDurationMs = setTransitionDuration(state.transitionDurationMs);
+          STATE.liveState.transitionType = transitionType;
+          STATE.liveState.transitionDurationMs = transitionDurationMs;
+
           const mode = determineModeFromState(state);
           setMode(mode);
 
           if (mode === MODE_LIVE && state.slide) {
-            renderLiveSlide(state.slide, useTransition);
+            renderLiveSlide(state.slide, useTransition, transitionType);
           }
 
           if (state.nextSlide) {
@@ -751,6 +869,8 @@
                   state: "live",
                   slide: message.payload,
                   blanked: false,
+                  transitionType: STATE.liveState.transitionType,
+                  transitionDurationMs: STATE.liveState.transitionDurationMs,
                   nextSlide: null
                 },
                 true
@@ -860,6 +980,8 @@
         });
 
         setMode(MODE_IDLE);
+        setTransitionType(STATE.liveState.transitionType);
+        setTransitionDuration(STATE.liveState.transitionDurationMs);
         connectWebSocket();
       })();
     </script>

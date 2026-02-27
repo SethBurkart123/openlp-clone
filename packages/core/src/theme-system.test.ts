@@ -1,10 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import type { ThemeDefinition } from "./index";
 import {
+  TransitionType,
+  DEFAULT_TRANSITION_TYPE,
   DefaultThemeEngine,
+  TRANSITION_DURATION_MS,
   buildThemeCss,
   createDefaultTheme,
-  isThemeResolutionInput
+  isThemeResolutionInput,
+  isTransitionType,
+  normalizeTransitionType,
+  transitionTypes
 } from "./index";
 
 const defaultTheme = createDefaultTheme({
@@ -101,6 +107,37 @@ describe("DefaultThemeEngine", () => {
     expect(isThemeResolutionInput(undefined)).toBe(false);
     expect(isThemeResolutionInput("theme-id")).toBe(false);
     expect(isThemeResolutionInput({ explicitThemeId: "x" })).toBe(true);
+  });
+});
+
+describe("transition utilities", () => {
+  test("exports supported transition types and defaults", () => {
+    expect(transitionTypes).toEqual([
+      TransitionType.Cut,
+      TransitionType.Fade,
+      TransitionType.SlideLeft,
+      TransitionType.SlideRight
+    ]);
+    expect(DEFAULT_TRANSITION_TYPE).toBe(TransitionType.Fade);
+    expect(TRANSITION_DURATION_MS).toBe(300);
+  });
+
+  test("validates and normalizes transition types", () => {
+    const valid: TransitionType[] = [
+      TransitionType.Cut,
+      TransitionType.Fade,
+      TransitionType.SlideLeft,
+      TransitionType.SlideRight
+    ];
+
+    for (const transitionType of valid) {
+      expect(isTransitionType(transitionType)).toBe(true);
+      expect(normalizeTransitionType(transitionType)).toBe(transitionType);
+    }
+
+    expect(isTransitionType("spin")).toBe(false);
+    expect(normalizeTransitionType("spin")).toBe(TransitionType.Fade);
+    expect(normalizeTransitionType(undefined)).toBe(TransitionType.Fade);
   });
 });
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { TransitionType } from "@worship-presenter/core";
 import {
   collectPreloadAssetUrls,
   createRenderedSlide,
@@ -7,6 +8,8 @@ import {
   getSlideCacheKey,
   resolveDisplayMode,
   resolveThemeCss,
+  resolveTransitionDurationMs,
+  resolveTransitionType,
   type DisplayLiveState
 } from "./renderer";
 
@@ -106,5 +109,15 @@ describe("display renderer helpers", () => {
     expect(urls).toContain("/assets/bg-b.jpg");
     expect(urls).toContain("/assets/image-main.png");
     expect(urls).toContain("/assets/video.mp4");
+  });
+
+  test("resolveTransitionType and resolveTransitionDurationMs use live state values", () => {
+    expect(resolveTransitionType(liveState({ transitionType: TransitionType.Cut }))).toBe(TransitionType.Cut);
+    expect(resolveTransitionType(liveState({ transitionType: TransitionType.SlideLeft }))).toBe(TransitionType.SlideLeft);
+    expect(resolveTransitionType(liveState({ transitionType: "bogus" as TransitionType }))).toBe(TransitionType.Fade);
+
+    expect(resolveTransitionDurationMs(liveState({ transitionDurationMs: 450 }))).toBe(450);
+    expect(resolveTransitionDurationMs(liveState({ transitionDurationMs: -20 }))).toBe(0);
+    expect(resolveTransitionDurationMs(liveState({}))).toBe(300);
   });
 });

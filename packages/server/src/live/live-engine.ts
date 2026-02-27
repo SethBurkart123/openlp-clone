@@ -1,4 +1,12 @@
-import type { ResolvedSlide, SlideResolverRequest, ThemeDefinition } from "@worship-presenter/core";
+import {
+  DEFAULT_TRANSITION_TYPE,
+  TRANSITION_DURATION_MS,
+  normalizeTransitionType,
+  type ResolvedSlide,
+  type SlideResolverRequest,
+  type ThemeDefinition,
+  type TransitionType
+} from "@worship-presenter/core";
 import { renderCustomSlide } from "@worship-presenter/plugin-custom-slides";
 import { renderSongSlide } from "@worship-presenter/plugin-songs";
 import type { PluginManager } from "../plugin-manager";
@@ -37,6 +45,8 @@ export interface LiveEngineState {
   state: "idle" | "live";
   isLive: boolean;
   isBlanked: boolean;
+  transitionType: TransitionType;
+  transitionDurationMs: number;
   currentServiceId: string | null;
   currentItemId: string | null;
   currentItemIndex: number;
@@ -56,6 +66,10 @@ export interface GotoInput {
   serviceId?: string;
   itemId?: string;
   itemIndex?: number;
+}
+
+export interface TransitionSettingsInput {
+  transitionType: TransitionType;
 }
 
 export interface LiveEngineDependencies {
@@ -240,6 +254,8 @@ export class LiveEngine {
     state: "idle",
     isLive: false,
     isBlanked: false,
+    transitionType: DEFAULT_TRANSITION_TYPE,
+    transitionDurationMs: TRANSITION_DURATION_MS,
     currentServiceId: null,
     currentItemId: null,
     currentItemIndex: 0,
@@ -405,6 +421,20 @@ export class LiveEngine {
     return this.getState();
   }
 
+  public setTransition(input: TransitionSettingsInput): LiveEngineState {
+    const transitionType = normalizeTransitionType(input.transitionType);
+
+    this.state = {
+      ...this.state,
+      transitionType,
+      transitionDurationMs: TRANSITION_DURATION_MS,
+      updatedAt: new Date().toISOString()
+    };
+
+    this.broadcastLiveState();
+    return this.getState();
+  }
+
   private async applyPosition(options: {
     service: ServiceWithItems;
     itemIndex: number;
@@ -429,6 +459,8 @@ export class LiveEngine {
       state: "live",
       isLive: true,
       isBlanked: options.blanked,
+      transitionType: this.state.transitionType,
+      transitionDurationMs: this.state.transitionDurationMs,
       currentServiceId: options.service.id,
       currentItemId: resolvedItem.item.id,
       currentItemIndex: itemIndex,
@@ -657,6 +689,8 @@ export class LiveEngine {
       state: "idle",
       isLive: false,
       isBlanked: false,
+      transitionType: this.state.transitionType,
+      transitionDurationMs: this.state.transitionDurationMs,
       currentServiceId: null,
       currentItemId: null,
       currentItemIndex: 0,
@@ -675,6 +709,8 @@ export class LiveEngine {
     const payload = {
       state: this.state.state,
       blanked: this.state.isBlanked,
+      transitionType: this.state.transitionType,
+      transitionDurationMs: this.state.transitionDurationMs,
       slide: this.state.slide,
       nextSlide: this.state.nextSlide,
       currentServiceId: this.state.currentServiceId,

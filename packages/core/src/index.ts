@@ -2,6 +2,36 @@ export type BackgroundType = "solid" | "gradient" | "image";
 export type TextAlign = "left" | "center" | "right";
 export type ConnectionType = "display" | "control";
 
+export enum TransitionType {
+  Cut = "cut",
+  Fade = "fade",
+  SlideLeft = "slide-left",
+  SlideRight = "slide-right"
+}
+
+export const DEFAULT_TRANSITION_TYPE = TransitionType.Fade;
+export const TRANSITION_DURATION_MS = 300;
+
+export const isTransitionType = (value: unknown): value is TransitionType => {
+  return (
+    value === TransitionType.Cut ||
+    value === TransitionType.Fade ||
+    value === TransitionType.SlideLeft ||
+    value === TransitionType.SlideRight
+  );
+};
+
+export const normalizeTransitionType = (value: unknown): TransitionType => {
+  return isTransitionType(value) ? value : DEFAULT_TRANSITION_TYPE;
+};
+
+export const transitionTypes = [
+  TransitionType.Cut,
+  TransitionType.Fade,
+  TransitionType.SlideLeft,
+  TransitionType.SlideRight
+] as const;
+
 export interface BackgroundGradient {
   type: "linear" | "radial";
   colors: string[];
@@ -244,6 +274,8 @@ export interface LiveStatePayload {
   state: "idle" | "live";
   slide: unknown | null;
   blanked: boolean;
+  transitionType?: TransitionType;
+  transitionDurationMs?: number;
   isLive?: boolean;
   nextSlide?: unknown | null;
   currentServiceId?: string | null;

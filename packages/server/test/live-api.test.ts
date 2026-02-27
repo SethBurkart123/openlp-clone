@@ -170,6 +170,8 @@ describe("live routes", () => {
     expect(body.state).toBe("idle");
     expect(body.isLive).toBe(false);
     expect(body.isBlanked).toBe(false);
+    expect((body as { transitionType?: string }).transitionType).toBe("fade");
+    expect((body as { transitionDurationMs?: number }).transitionDurationMs).toBe(300);
     expect(body.currentServiceId).toBeNull();
   });
 
@@ -371,4 +373,46 @@ describe("live routes", () => {
 
     expect(response.status).toBe(400);
   });
+
+  test("PUT /api/settings/transition updates transition config", async () => {
+    const app = await createLiveApiApp();
+
+    const response = await app.request("/api/settings/transition", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ transitionType: "slide-left" })
+    });
+
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as {
+      transitionType: string;
+      transitionDurationMs: number;
+    };
+
+    expect(body.transitionType).toBe("slide-left");
+    expect(body.transitionDurationMs).toBe(300);
+
+    const stateResponse = await app.request("/api/live/state");
+    const state = (await stateResponse.json()) as {
+      transitionType?: string;
+      transitionDurationMs?: number;
+    };
+
+    expect(state.transitionType).toBe("slide-left");
+    expect(state.transitionDurationMs).toBe(300);
+  });
+
+  test("PUT /api/settings/transition validates payload", async () => {
+    const app = await createLiveApiApp();
+
+    const response = await app.request("/api/settings/transition", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ transitionType: "spin" })
+    });
+
+    expect(response.status).toBe(400);
+  });
+
 });

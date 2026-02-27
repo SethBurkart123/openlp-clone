@@ -1,8 +1,13 @@
 <script lang="ts">
+  import { TransitionType } from "@worship-presenter/core";
+
   interface Props {
     hasServiceItems: boolean;
     isConnected: boolean;
     isBlanked?: boolean;
+    transitionType?: TransitionType;
+    transitionUpdating?: boolean;
+    onTransitionChange?: (transitionType: TransitionType) => void;
     onGoLive?: () => void;
     onPrevious?: () => void;
     onNext?: () => void;
@@ -13,6 +18,9 @@
     hasServiceItems,
     isConnected,
     isBlanked = false,
+    transitionType = TransitionType.Fade,
+    transitionUpdating = false,
+    onTransitionChange,
     onGoLive,
     onPrevious,
     onNext,
@@ -21,6 +29,12 @@
 
   const canGoLive = $derived.by(() => hasServiceItems && isConnected);
   const canNavigate = $derived.by(() => hasServiceItems && isConnected);
+  const transitionOptions = [
+    { value: "fade", label: "Fade" },
+    { value: "cut", label: "Cut" },
+    { value: "slide-left", label: "Slide Left" },
+    { value: "slide-right", label: "Slide Right" }
+  ] as const;
 </script>
 
 <section class="region" aria-label="Live controls panel">
@@ -28,6 +42,31 @@
     <h2>Live Controls</h2>
     <p class="help">Operate the live output stream.</p>
   </header>
+
+  <div class="transition-row">
+    <label for="transition-select">Transition</label>
+    <select
+      id="transition-select"
+      value={transitionType}
+      disabled={!isConnected || transitionUpdating}
+      onchange={(event) => {
+        const value = (event.currentTarget as HTMLSelectElement).value;
+
+        if (
+          value === TransitionType.Cut ||
+          value === TransitionType.Fade ||
+          value === TransitionType.SlideLeft ||
+          value === TransitionType.SlideRight
+        ) {
+          onTransitionChange?.(value);
+        }
+      }}
+    >
+      {#each transitionOptions as option}
+        <option value={option.value}>{option.label}</option>
+      {/each}
+    </select>
+  </div>
 
   <div class="controls-row">
     <button type="button" disabled={!canGoLive} onclick={() => onGoLive?.()}>Go Live</button>
@@ -71,6 +110,32 @@
     margin: 0.35rem 0 0;
     color: #94a3b8;
     font-size: 0.85rem;
+  }
+
+  .transition-row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .transition-row label {
+    color: #cbd5e1;
+    font-size: 0.85rem;
+  }
+
+  .transition-row select {
+    border: 1px solid #334155;
+    border-radius: 0.5rem;
+    background: #1e293b;
+    color: #f8fafc;
+    font: inherit;
+    font-size: 0.85rem;
+    padding: 0.35rem 0.6rem;
+  }
+
+  .transition-row select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 
   .controls-row {

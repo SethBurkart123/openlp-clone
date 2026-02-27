@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
-import type { ConnectionType, Plugin } from "@worship-presenter/core";
+import { TransitionType, type ConnectionType, type Plugin } from "@worship-presenter/core";
 import { customSlidesPlugin } from "@worship-presenter/plugin-custom-slides";
 import { songsPlugin } from "@worship-presenter/plugin-songs";
 import { imagesPlugin } from "@worship-presenter/plugin-images";
@@ -121,6 +121,34 @@ export const createApp = (options: CreateAppOptions = {}) => {
     })
   );
   app.route("/api/live", createLiveRoutes({ liveEngine }));
+  app.put("/api/settings/transition", async (c) => {
+    const payload = await c.req.json().catch(() => null);
+
+    if (typeof payload !== "object" || payload === null) {
+      return c.json({ error: "Invalid transition payload" }, 400);
+    }
+
+    const rawTransitionType = (payload as { transitionType?: unknown }).transitionType;
+
+    const transitionType =
+      rawTransitionType === TransitionType.Cut ||
+      rawTransitionType === TransitionType.Fade ||
+      rawTransitionType === TransitionType.SlideLeft ||
+      rawTransitionType === TransitionType.SlideRight
+        ? rawTransitionType
+        : null;
+
+    if (!transitionType) {
+      return c.json({ error: "Invalid transition payload" }, 400);
+    }
+
+    const state = liveEngine.setTransition({ transitionType });
+    return c.json({
+      transitionType: state.transitionType,
+      transitionDurationMs: state.transitionDurationMs,
+      updatedAt: state.updatedAt
+    });
+  });
   app.route("/display", createDisplayRoutes());
 
   app.get(

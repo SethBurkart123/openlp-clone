@@ -1,9 +1,13 @@
+import { DEFAULT_TRANSITION_TYPE, TRANSITION_DURATION_MS, type TransitionType } from "@worship-presenter/core";
+
 export type DisplayMode = "idle" | "blank" | "live";
 
 export interface DisplayLiveState {
   state: "idle" | "live";
   slide: unknown | null;
   blanked: boolean;
+  transitionType?: TransitionType;
+  transitionDurationMs?: number;
 }
 
 export interface RenderedSlide {
@@ -223,6 +227,24 @@ export const resolveDisplayMode = (liveState: DisplayLiveState): DisplayMode => 
   }
 
   return "live";
+};
+
+export const resolveTransitionType = (liveState: DisplayLiveState): TransitionType => {
+  const transitionType = liveState.transitionType;
+
+  return transitionType === "cut" || transitionType === "fade" || transitionType === "slide-left" || transitionType === "slide-right"
+    ? transitionType
+    : DEFAULT_TRANSITION_TYPE;
+};
+
+export const resolveTransitionDurationMs = (liveState: DisplayLiveState): number => {
+  const duration = liveState.transitionDurationMs;
+
+  if (typeof duration !== "number" || !Number.isFinite(duration)) {
+    return TRANSITION_DURATION_MS;
+  }
+
+  return Math.max(0, Math.round(duration));
 };
 
 export const extractSlideText = (slide: unknown): string => {

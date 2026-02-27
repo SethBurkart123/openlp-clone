@@ -1,3 +1,4 @@
+import { DEFAULT_TRANSITION_TYPE, TRANSITION_DURATION_MS } from "@worship-presenter/core";
 import type {
   ConnectionType,
   DisplayConnectPayload,
@@ -15,7 +16,9 @@ export type SyncTopic = "display" | "control";
 const INITIAL_LIVE_STATE: LiveStatePayload = {
   state: "idle",
   slide: null,
-  blanked: false
+  blanked: false,
+  transitionType: DEFAULT_TRANSITION_TYPE,
+  transitionDurationMs: TRANSITION_DURATION_MS
 };
 
 const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
@@ -159,7 +162,17 @@ export class WebSocketSyncEngine {
 
     if (message.type === "live:state") {
       if (this.isLiveStatePayload(message.payload)) {
-        this.liveState = message.payload;
+        const normalized = this.normalizeLiveStatePayload(message.payload);
+        this.liveState = normalized;
+
+        const normalizedMessage: SyncTypedMessage<"live:state"> = {
+          type: "live:state",
+          payload: normalized
+        };
+
+        this.broadcastToTopic(DISPLAY_TOPIC, normalizedMessage);
+        this.broadcastToTopic(CONTROL_TOPIC, normalizedMessage);
+        return;
       }
 
       this.broadcastToTopic(DISPLAY_TOPIC, message);
@@ -219,7 +232,7 @@ export class WebSocketSyncEngine {
   }
 
   public setLiveState(state: LiveStatePayload): void {
-    this.liveState = state;
+    this.liveState = this.normalizeLiveStatePayload(state);
   }
 
   public getLiveState(): LiveStatePayload {
@@ -274,6 +287,23 @@ export class WebSocketSyncEngine {
       typeof payload.blanked === "boolean" &&
       Object.hasOwn(payload, "slide")
     );
+  }
+
+  private normalizeLiveStatePayload(state: LiveStatePayload): LiveStatePayload {
+    return {
+      ...state,
+      transitionType:
+        state.transitionType === "cut" ||
+        state.transitionType === "fade" ||
+        state.transitionType === "slide-left" ||
+        state.transitionType === "slide-right"
+          ? state.transitionType
+          : DEFAULT_TRANSITION_TYPE,
+      transitionDurationMs:
+        typeof state.transitionDurationMs === "number" && Number.isFinite(state.transitionDurationMs)
+          ? Math.max(0, Math.round(state.transitionDurationMs))
+          : TRANSITION_DURATION_MS
+    };
   }
 
   private extractTransitionRoom(payload: unknown): SyncTopic | null {

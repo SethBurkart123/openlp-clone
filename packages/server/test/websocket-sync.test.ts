@@ -128,7 +128,9 @@ describe("WebSocket sync engine", () => {
     expect(liveStateMessage?.payload).toEqual({
       state: "idle",
       slide: null,
-      blanked: false
+      blanked: false,
+      transitionType: "fade",
+      transitionDurationMs: 300
     });
   });
 
@@ -209,7 +211,8 @@ describe("WebSocket sync engine", () => {
             id: "slide-3",
             title: "Bridge"
           },
-          blanked: false
+          blanked: false,
+          transitionType: "slide-left"
         }
       } satisfies SyncMessage<"live:state">)
     );
@@ -224,7 +227,9 @@ describe("WebSocket sync engine", () => {
         id: "slide-3",
         title: "Bridge"
       },
-      blanked: false
+      blanked: false,
+      transitionType: "slide-left",
+      transitionDurationMs: 300
     });
   });
 

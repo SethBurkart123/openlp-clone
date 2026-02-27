@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TransitionType } from "@worship-presenter/core";
   import TopNav from "$lib/components/TopNav.svelte";
   import LibraryPanel from "$lib/components/LibraryPanel.svelte";
   import ServiceBuilder from "$lib/components/ServiceBuilder.svelte";
@@ -27,6 +28,7 @@
   const themesEndpoint = "/api/themes";
   const servicesEndpoint = "/api/services";
   const liveEndpoint = "/api/live";
+  const transitionSettingsEndpoint = "/api/settings/transition";
   const reconnectDelayMs = 1_500;
   const customSlidesPluginId = "custom-slides";
   const songsPluginId = "songs";
@@ -35,7 +37,9 @@
   const initialLiveState: ControlLiveState = {
     state: "idle",
     slide: null,
-    blanked: false
+    blanked: false,
+    transitionType: TransitionType.Fade,
+    transitionDurationMs: 300
   };
 
   const fallbackPlugin: PluginSummary = {
@@ -212,6 +216,7 @@
 
   let websocket: WebSocket | null = null;
   let reconnectTimer = $state<ReturnType<typeof setTimeout> | null>(null);
+  let transitionUpdating = $state(false);
 
   const getOrCreateControlClientId = (): string => {
     const storageKey = "worship-presenter.control-client-id";
@@ -1878,6 +1883,57 @@
     });
   };
 
+  const handleTransitionChange = async (transitionType: TransitionType) => {
+    if (transitionUpdating) {
+      return;
+    }
+
+    transitionUpdating = true;
+
+    try {
+      const response = await fetch(transitionSettingsEndpoint, {
+        method: "PUT",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({ transitionType })
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to update transition (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const payload = (await readJsonSafely(response)) as {
+        transitionType?: unknown;
+        transitionDurationMs?: unknown;
+      } | null;
+
+      if (
+        payload?.transitionType === TransitionType.Cut ||
+        payload?.transitionType === TransitionType.Fade ||
+        payload?.transitionType === TransitionType.SlideLeft ||
+        payload?.transitionType === TransitionType.SlideRight
+      ) {
+        liveState = {
+          ...liveState,
+          transitionType: payload.transitionType,
+          transitionDurationMs:
+            typeof payload.transitionDurationMs === "number" && Number.isInteger(payload.transitionDurationMs)
+              ? payload.transitionDurationMs
+              : liveState.transitionDurationMs
+        };
+      }
+
+      serviceMessage = `Transition set to ${transitionType}.`;
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : "Could not update transition.";
+    } finally {
+      transitionUpdating = false;
+    }
+  };
+
   const openCreateCustomSlidesEditor = () => {
     customSlidesEditorOpen = true;
     customSlidesEditorMode = "create";
@@ -2446,6 +2502,14 @@
       slide: Object.hasOwn(candidate, "slide") ? candidate.slide : null,
       blanked: candidate.blanked,
       isLive: typeof candidate.isLive === "boolean" ? candidate.isLive : candidate.state === "live",
+      transitionType:
+        candidate.transitionType === TransitionType.Cut ||
+        candidate.transitionType === TransitionType.Fade ||
+        candidate.transitionType === TransitionType.SlideLeft ||
+        candidate.transitionType === TransitionType.SlideRight
+          ? candidate.transitionType
+          : TransitionType.Fade,
+      transitionDurationMs: readIntegerOrFallback(candidate.transitionDurationMs, 300),
       currentServiceId: readStringOrNull(candidate.currentServiceId),
       currentItemId: readStringOrNull(candidate.currentItemId),
       currentItemIndex: readIntegerOrFallback(candidate.currentItemIndex, 0),
@@ -2842,6 +2906,9 @@
       hasServiceItems={serviceItems.length > 0}
       isConnected={isConnected}
       isBlanked={liveState.blanked}
+      transitionType={liveState.transitionType ?? TransitionType.Fade}
+      {transitionUpdating}
+      onTransitionChange={handleTransitionChange}
       onGoLive={handleGoLive}
       onPrevious={handlePrevious}
       onNext={handleNext}

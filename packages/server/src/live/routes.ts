@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { TransitionType, type TransitionType as TransitionTypeValue } from "@worship-presenter/core";
 import type { LiveEngine } from "./live-engine";
 
 const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
@@ -74,6 +75,25 @@ const parseGotoPayload = (value: unknown): { serviceId?: string; itemId?: string
   };
 };
 
+const parseTransitionPayload = (value: unknown): { transitionType: TransitionTypeValue } | null => {
+  if (!isObjectRecord(value)) {
+    return null;
+  }
+
+  const transitionType = value.transitionType;
+
+  if (
+    transitionType !== TransitionType.Cut &&
+    transitionType !== TransitionType.Fade &&
+    transitionType !== TransitionType.SlideLeft &&
+    transitionType !== TransitionType.SlideRight
+  ) {
+    return null;
+  }
+
+  return { transitionType };
+};
+
 export interface CreateLiveRoutesOptions {
   liveEngine: LiveEngine;
 }
@@ -128,6 +148,21 @@ export const createLiveRoutes = (options: CreateLiveRoutesOptions): Hono => {
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : "Failed to jump live item" }, 400);
     }
+  });
+
+  app.put("/settings/transition", async (c) => {
+    const payload = parseTransitionPayload(await c.req.json().catch(() => null));
+
+    if (!payload) {
+      return c.json({ error: "Invalid transition payload" }, 400);
+    }
+
+    const state = options.liveEngine.setTransition(payload);
+    return c.json({
+      transitionType: state.transitionType,
+      transitionDurationMs: state.transitionDurationMs,
+      updatedAt: state.updatedAt
+    });
   });
 
   return app;

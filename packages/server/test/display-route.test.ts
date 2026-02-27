@@ -15,5 +15,7 @@ describe("display routes", () => {
     expect(html).toContain("id=\"display-root\"");
     expect(html).toContain("WORSHIP PRESENTER READY");
     expect(html).toContain("new WebSocket");
+    expect(html).toContain("transition-slide-left");
+    expect(html).toContain("--transition-duration-ms");
   });
 });

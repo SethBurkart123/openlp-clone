@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import type { LiveStatePayload, Plugin, SyncMessage } from "@worship-presenter/core";
+import {
+  TransitionType,
+  type LiveStatePayload,
+  type Plugin,
+  type SyncMessage
+} from "@worship-presenter/core";
 import { createInMemoryServiceStore } from "../src/services/store";
 import { WebSocketSyncEngine, type SyncSocket } from "../src/websocket/sync-engine";
 import { createInMemoryThemeStore, createThemeEngine } from "../src/themes/store";
@@ -140,6 +145,8 @@ describe("LiveEngine state machine", () => {
 
     expect(state.isLive).toBe(true);
     expect(state.isBlanked).toBe(false);
+    expect(state.transitionType).toBe(TransitionType.Fade);
+    expect(state.transitionDurationMs).toBe(300);
     expect(state.currentServiceId).toBe(fixture.service.id);
     expect(state.currentItemIndex).toBe(0);
     expect(state.currentSlideIndex).toBe(0);
@@ -150,6 +157,8 @@ describe("LiveEngine state machine", () => {
     const displayPayload = findLatestMessage(fixture.displaySocket, "live:state")?.payload as LiveStatePayload;
     expect(displayPayload).toMatchObject({
       state: "live",
+      transitionType: TransitionType.Fade,
+      transitionDurationMs: 300,
       currentServiceId: fixture.service.id,
       currentItemIndex: 0,
       currentSlideIndex: 0,
@@ -159,6 +168,8 @@ describe("LiveEngine state machine", () => {
     const controlPayload = findLatestMessage(fixture.controlSocket, "live:state")?.payload as LiveStatePayload;
     expect(controlPayload).toMatchObject({
       state: "live",
+      transitionType: TransitionType.Fade,
+      transitionDurationMs: 300,
       currentServiceId: fixture.service.id,
       currentItemIndex: 0,
       currentSlideIndex: 0,
@@ -283,6 +294,24 @@ describe("LiveEngine state machine", () => {
     const unblanked = await fixture.liveEngine.blank();
     expect(unblanked.isBlanked).toBe(false);
     expect(unblanked.state).toBe("live");
+  });
+
+  test("setTransition updates transition settings and persists while idle/live", async () => {
+    const fixture = await createFixture();
+
+    const idleState = fixture.liveEngine.setTransition({ transitionType: TransitionType.SlideRight });
+    expect(idleState.transitionType).toBe(TransitionType.SlideRight);
+    expect(idleState.transitionDurationMs).toBe(300);
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.firstItem.id });
+
+    const updated = fixture.liveEngine.setTransition({ transitionType: TransitionType.Cut });
+    expect(updated.transitionType).toBe(TransitionType.Cut);
+    expect(updated.transitionDurationMs).toBe(300);
+    expect(updated.state).toBe("live");
+
+    const next = await fixture.liveEngine.next();
+    expect(next.transitionType).toBe(TransitionType.Cut);
   });
 
   test("goto jumps directly to a specific service item", async () => {
