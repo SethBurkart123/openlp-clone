@@ -176,7 +176,7 @@
                 <div class="item-actions">
                   <button
                     type="button"
-                    disabled={addingContentId === item.id}
+                    disabled={addingContentId === item.id || item.id.startsWith("temp-image:") || item.id.startsWith("temp-media:")}
                     aria-label={`Add ${item.title} to service`}
                     onclick={() =>
                       onAddToService?.({
@@ -185,7 +185,13 @@
                         title: item.title
                       })}
                   >
-                    {addingContentId === item.id ? "Adding..." : "Add to Service"}
+                    {#if addingContentId === item.id}
+                      Adding...
+                    {:else if item.id.startsWith("temp-image:") || item.id.startsWith("temp-media:")}
+                      Upload pending
+                    {:else}
+                      Add to Service
+                    {/if}
                   </button>
 
                   {#if isImagesSelected && item.kind === "image"}

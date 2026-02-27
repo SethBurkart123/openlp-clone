@@ -271,6 +271,8 @@
   let songsSearchQuery = $state("");
   let songsSearchRequestSequence = 0;
 
+  let imageLibraryRequestSequence = 0;
+
   let imageGroupOptions = $state<ImageGroupSummary[]>([]);
   let creatingImageGroup = $state(false);
   let assigningImageId = $state<string | null>(null);
@@ -755,6 +757,8 @@
     groups: ImageGroupSummary[];
   }
 
+  const isTempLibraryId = (value: string): boolean => value.startsWith("temp-image:") || value.startsWith("temp-media:");
+
   const loadSongsLibrary = async (options: LoadSongsLibraryOptions = {}): Promise<LoadSongsLibraryResult> => {
     const { query = songsSearchQuery, surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
     const search = query.trim();
@@ -805,6 +809,7 @@
 
   const loadImagesLibrary = async (options: LoadImagesLibraryOptions = {}): Promise<LoadImagesLibraryResult> => {
     const { surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
+    const requestSequence = ++imageLibraryRequestSequence;
 
     try {
       const response = await fetch(imagesEndpoint, {
@@ -835,7 +840,9 @@
       const groupItems = groups.map((group) => toImageGroupLibraryItem(group));
       const nextItems = [...groupItems, ...images];
 
-      applyImagesLibraryItems(nextItems, groups);
+      if (requestSequence === imageLibraryRequestSequence) {
+        applyImagesLibraryItems(nextItems, groups);
+      }
 
       return {
         ok: true,
@@ -843,11 +850,11 @@
         groups
       };
     } catch (error) {
-      if (!preserveExisting) {
+      if (requestSequence === imageLibraryRequestSequence && !preserveExisting) {
         applyImagesLibraryItems([], []);
       }
 
-      if (surfaceErrors) {
+      if (requestSequence === imageLibraryRequestSequence && surfaceErrors) {
         const message = error instanceof Error ? error.message : "Unknown error";
         serviceMessage = `${failureMessagePrefix ?? "Could not refresh images library"}: ${message}.`;
       }
@@ -1936,6 +1943,11 @@
   };
 
   const addItemToService = async (input: AddToServiceInput) => {
+    if (isTempLibraryId(input.contentId)) {
+      serviceMessage = "Please wait for upload to finish before adding this item to the service.";
+      return;
+    }
+
     const ensuredService = await ensureService();
 
     if (!ensuredService) {
@@ -2923,6 +2935,8 @@
     const existing = libraryItemsByPlugin[imagesPluginId] ?? [];
     applyImagesLibraryItems([optimisticItem, ...existing], imageGroupOptions);
 
+    let uploadedImage: ImageApiRecord | null = null;
+
     try {
       const formData = new FormData();
       formData.set("file", selected);
@@ -2937,19 +2951,65 @@
         throw new Error(errorMessage);
       }
 
-      const refreshResult = await loadImagesLibrary({
-        surfaceErrors: true,
-        preserveExisting: true,
-        failureMessagePrefix: `Uploaded ${selected.name}, but image refresh failed`
+      const payload = (await readJsonSafely(response)) as ImageApiRecord | null;
+
+      if (!payload || typeof payload.id !== "string" || payload.id.trim().length === 0) {
+        throw new Error("Image upload succeeded, but response payload was malformed.");
+      }
+
+      uploadedImage = {
+        id: payload.id.trim(),
+        filename: typeof payload.filename === "string" && payload.filename.trim().length > 0 ? payload.filename : selected.name,
+        path: typeof payload.path === "string" ? payload.path : optimisticUrl,
+        groupId: payload.groupId ?? null,
+        groupName: payload.groupName ?? null,
+        createdAt: typeof payload.createdAt === "string" && payload.createdAt.trim().length > 0 ? payload.createdAt : optimisticTimestamp
+      };
+
+      const currentItems = libraryItemsByPlugin[imagesPluginId] ?? [];
+      const reconciledItems = currentItems.map((item) => {
+        if (item.id !== optimisticId) {
+          return item;
+        }
+
+        return toImageLibraryItem(uploadedImage!);
+      });
+
+      applyImagesLibraryItems(reconciledItems, imageGroupOptions);
+
+      let refreshResult = await loadImagesLibrary({
+        surfaceErrors: false,
+        preserveExisting: true
       });
 
       if (!refreshResult.ok) {
+        refreshResult = await loadImagesLibrary({
+          surfaceErrors: false,
+          preserveExisting: true
+        });
+      }
+
+      const createdImage = uploadedImage;
+
+      if (!refreshResult.ok) {
+        const withoutUploaded = (libraryItemsByPlugin[imagesPluginId] ?? []).filter((item) => item.id !== createdImage.id);
+        const nextGroups = imageGroupOptions.map((group) =>
+          group.id === createdImage.groupId
+            ? {
+                ...group,
+                imageCount: Math.max(0, group.imageCount - 1)
+              }
+            : group
+        );
+        applyImagesLibraryItems(withoutUploaded, nextGroups);
+        serviceMessage = `Uploaded ${selected.name}, but image refresh failed after retry. The temporary entry was removed; please refresh and retry.`;
         return;
       }
 
       serviceMessage = `Uploaded ${selected.name}.`;
     } catch (error) {
-      applyImagesLibraryItems(existing, imageGroupOptions);
+      const rollbackItems = (libraryItemsByPlugin[imagesPluginId] ?? []).filter((item) => item.id !== optimisticId && (!uploadedImage || item.id !== uploadedImage.id));
+      applyImagesLibraryItems(rollbackItems, imageGroupOptions);
       serviceMessage = error instanceof Error ? error.message : "Could not upload image.";
     } finally {
       addingContentId = null;

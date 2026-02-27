@@ -65,6 +65,9 @@ describe("control-panel shell page", () => {
   let savedServicePreviewByFile: Record<string, unknown> = {};
   let songsByQuery: Record<string, Array<{ id: string; title: string; sectionCount: number }>> = {};
   let songResponseDelayByQueryMs: Record<string, number> = {};
+  let failImagesRefreshAfterUpload = false;
+  let imagesListRequestCount = 0;
+  let addServiceItemRequests: Array<{ pluginType: string; contentId: string }> = [];
   let imagesPayload: {
     images: Array<{ id: string; filename: string; path: string; groupId: string | null; groupName: string | null; createdAt: string }>;
     groups: Array<{ id: string; name: string; createdAt: string }>;
@@ -98,6 +101,9 @@ describe("control-panel shell page", () => {
     savedServicePreviewByFile = {};
     songsByQuery = {};
     songResponseDelayByQueryMs = {};
+    failImagesRefreshAfterUpload = false;
+    imagesListRequestCount = 0;
+    addServiceItemRequests = [];
     imagesPayload = {
       images: [],
       groups: []
@@ -237,6 +243,30 @@ describe("control-panel shell page", () => {
         );
       }
 
+      if (url.endsWith("/api/services/1/items") && method === "POST") {
+        const bodyText = typeof init?.body === "string" ? init.body : "{}";
+        const body = JSON.parse(bodyText) as { pluginType?: string; contentId?: string };
+        addServiceItemRequests.push({
+          pluginType: body.pluginType ?? "",
+          contentId: body.contentId ?? ""
+        });
+
+        return new Response(
+          JSON.stringify({
+            id: `item-${addServiceItemRequests.length}`,
+            serviceId: "1",
+            pluginType: body.pluginType ?? "",
+            contentId: body.contentId ?? "",
+            order: addServiceItemRequests.length - 1,
+            themeId: null
+          }),
+          {
+            status: 201,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
       if (url.endsWith("/api/plugins/custom-slides") && method === "GET") {
         customSlidesListRequestCount += 1;
 
@@ -279,6 +309,15 @@ describe("control-panel shell page", () => {
       }
 
       if (url.endsWith("/api/plugins/images") && method === "GET") {
+        imagesListRequestCount += 1;
+
+        if (failImagesRefreshAfterUpload && imagesListRequestCount > 1) {
+          return new Response(JSON.stringify({ error: "Refresh failed" }), {
+            status: 500,
+            headers: { "content-type": "application/json" }
+          });
+        }
+
         return new Response(
           JSON.stringify(imagesPayload),
           {
@@ -775,6 +814,83 @@ describe("control-panel shell page", () => {
 
     expect(screen.queryByText("Old Song")).not.toBeInTheDocument();
     expect(screen.getByText("New Song")).toBeInTheDocument();
+  });
+
+  test("image upload retries library refresh and removes temporary state when refresh still fails", async () => {
+    failImagesRefreshAfterUpload = true;
+
+    const selectedFile = new File(["pixel"], "upload-fail.png", { type: "image/png" });
+    const fileList = {
+      0: selectedFile,
+      length: 1,
+      item: (index: number) => (index === 0 ? selectedFile : null),
+      [Symbol.iterator]: function* () {
+        yield selectedFile;
+      }
+    } as unknown as FileList;
+
+    const inputClickSpy = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
+      Object.defineProperty(this, "files", {
+        configurable: true,
+        get: () => fileList
+      });
+
+      this.dispatchEvent(new Event("change"));
+    });
+
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Images" })).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("tab", { name: "Images" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Upload" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/image refresh failed after retry/i)).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("upload-fail.png")).not.toBeInTheDocument();
+
+    const imageListRequests = fetchMock.mock.calls.filter(
+      (call) => String(call[0]).endsWith("/api/plugins/images") && (call[1]?.method ?? "GET") === "GET"
+    );
+    expect(imageListRequests.length).toBeGreaterThanOrEqual(3);
+
+    inputClickSpy.mockRestore();
+  });
+
+  test("blocks add-to-service for temporary image entries", async () => {
+    imagesPayload = {
+      images: [
+        {
+          id: "temp-image:stale",
+          filename: "Pending Upload",
+          path: "/media/images/pending.png",
+          groupId: null,
+          groupName: null,
+          createdAt: new Date(2026, 0, 1).toISOString()
+        }
+      ],
+      groups: []
+    };
+
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Images" })).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("tab", { name: "Images" }));
+
+    const addButton = await screen.findByRole("button", { name: "Add Pending Upload to service" });
+    expect(addButton).toBeDisabled();
+    expect(addButton).toHaveTextContent("Upload pending");
+
+    await fireEvent.click(addButton);
+
+    expect(addServiceItemRequests).toHaveLength(0);
   });
 
   test("images library supports group creation, assignment, and deletion", async () => {
