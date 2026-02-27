@@ -8,6 +8,13 @@
       "when": 1772151079823,
       "tag": "0000_overjoyed_shaman",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1772158641529,
+      "tag": "0001_modern_madelyne_pryor",
+      "breakpoints": true
     }
   ]
 }

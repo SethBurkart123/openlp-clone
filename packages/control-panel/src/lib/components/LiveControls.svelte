@@ -2,11 +2,19 @@
   interface Props {
     hasServiceItems: boolean;
     isConnected: boolean;
+    onGoLive?: () => void;
+    onPrevious?: () => void;
+    onNext?: () => void;
+    onBlank?: () => void;
   }
 
   let {
     hasServiceItems,
-    isConnected
+    isConnected,
+    onGoLive,
+    onPrevious,
+    onNext,
+    onBlank
   }: Props = $props();
 
   const canGoLive = $derived.by(() => hasServiceItems && isConnected);
@@ -19,10 +27,10 @@
   </header>
 
   <div class="controls-row">
-    <button type="button" disabled={!canGoLive}>Go Live</button>
-    <button type="button" disabled={!isConnected}>Previous</button>
-    <button type="button" disabled={!isConnected}>Next</button>
-    <button type="button" disabled={!isConnected}>Blank</button>
+    <button type="button" disabled={!canGoLive} onclick={() => onGoLive?.()}>Go Live</button>
+    <button type="button" disabled={!isConnected} onclick={() => onPrevious?.()}>Previous</button>
+    <button type="button" disabled={!isConnected} onclick={() => onNext?.()}>Next</button>
+    <button type="button" disabled={!isConnected} onclick={() => onBlank?.()}>Blank</button>
   </div>
 
   {#if !hasServiceItems}

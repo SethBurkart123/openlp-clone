@@ -3,9 +3,19 @@
 
   interface Props {
     items: ServiceItemSummary[];
+    selectedItemId: string | null;
+    onSelectItem?: (itemId: string) => void;
+    onMoveItem?: (itemId: string, direction: "up" | "down") => void;
+    onRemoveItem?: (itemId: string) => void;
   }
 
-  let { items }: Props = $props();
+  let {
+    items,
+    selectedItemId,
+    onSelectItem,
+    onMoveItem,
+    onRemoveItem
+  }: Props = $props();
 
   const hasItems = $derived(items.length > 0);
 </script>
@@ -23,10 +33,44 @@
     </div>
   {:else}
     <ol class="items">
-      {#each items as item}
-        <li>
-          <span>{item.title}</span>
-          <small>{item.pluginType}</small>
+      {#each items as item, index (item.id)}
+        <li class:selected={selectedItemId === item.id}>
+          <button
+            type="button"
+            class="select-item"
+            aria-label={`Select item ${item.title}`}
+            onclick={() => onSelectItem?.(item.id)}
+          >
+            <span>{item.title}</span>
+            <small>{item.pluginType}</small>
+          </button>
+
+          <div class="item-actions">
+            <button
+              type="button"
+              aria-label={`Move ${item.title} up`}
+              disabled={index === 0}
+              onclick={() => onMoveItem?.(item.id, "up")}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              aria-label={`Move ${item.title} down`}
+              disabled={index === items.length - 1}
+              onclick={() => onMoveItem?.(item.id, "down")}
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              class="remove"
+              aria-label={`Remove ${item.title}`}
+              onclick={() => onRemoveItem?.(item.id)}
+            >
+              Remove
+            </button>
+          </div>
         </li>
       {/each}
     </ol>
@@ -40,6 +84,8 @@
     padding: 0.85rem;
     background: #0f172a;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
 
   h2 {
@@ -75,23 +121,82 @@
 
   .items {
     margin: 0.75rem 0 0;
-    padding-left: 1.1rem;
+    padding-left: 0;
+    list-style: none;
     display: grid;
     gap: 0.55rem;
+    overflow: auto;
   }
 
   .items li {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 0.5rem;
     background: #111827;
     border: 1px solid #334155;
     border-radius: 0.5rem;
-    padding: 0.45rem 0.6rem;
+    padding: 0.45rem 0.55rem;
   }
 
-  .items small {
+  .items li.selected {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 1px #0ea5e9 inset;
+  }
+
+  .select-item {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    color: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex: 1;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .select-item span {
+    color: #f8fafc;
+    font-size: 0.92rem;
+  }
+
+  .select-item small {
     color: #94a3b8;
     text-transform: capitalize;
+  }
+
+  .item-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .item-actions button {
+    border: 1px solid #334155;
+    border-radius: 0.4rem;
+    background: #1f2937;
+    color: #f8fafc;
+    font: inherit;
+    font-size: 0.75rem;
+    min-width: 1.9rem;
+    padding: 0.25rem 0.35rem;
+    cursor: pointer;
+  }
+
+  .item-actions button.remove {
+    border-color: #7f1d1d;
+    background: #991b1b;
+    color: #fef2f2;
+    min-width: auto;
+    font-weight: 600;
+  }
+
+  .item-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 </style>

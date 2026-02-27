@@ -11,6 +11,8 @@ import { createDisplayRoutes } from "./display/routes";
 import { createIdleLiveState, WebSocketSyncEngine } from "./websocket/sync-engine";
 import { createThemeRoutes } from "./themes/routes";
 import { createInMemoryThemeStore, createThemeEngine, type ThemeStore } from "./themes/store";
+import { createServiceRoutes } from "./services/routes";
+import { createInMemoryServiceStore, type ServiceStore } from "./services/store";
 
 const isConnectionType = (value: string | undefined): value is ConnectionType => {
   return value === "display" || value === "control";
@@ -35,6 +37,7 @@ export interface CreateAppOptions {
   syncEngine?: WebSocketSyncEngine;
   themeStore?: ThemeStore;
   pluginManager?: PluginRegistry;
+  serviceStore?: ServiceStore;
 }
 
 const defaultPlugins = [customSlidesPlugin, songsPlugin, imagesPlugin, mediaPlugin];
@@ -53,6 +56,8 @@ export const createApp = (options: CreateAppOptions = {}) => {
   const syncEngine = options.syncEngine ?? new WebSocketSyncEngine();
   const themeStore = options.themeStore ?? createInMemoryThemeStore();
 
+  const serviceStore = options.serviceStore ?? createInMemoryServiceStore();
+
   const pluginManager =
     options.pluginManager ??
     new PluginManager({
@@ -70,6 +75,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
 
   app.route("/api/themes", createThemeRoutes(themeStore));
   app.route("/api/plugins", createPluginRoutes({ pluginManager }));
+  app.route("/api/services", createServiceRoutes({ serviceStore }));
   app.route("/display", createDisplayRoutes());
 
   app.get(

@@ -1,16 +1,22 @@
 <script lang="ts">
-  import type { PluginSummary } from "$lib/types";
+  import type { AddToServiceInput, LibraryItemSummary, PluginSummary } from "$lib/types";
 
   interface Props {
     plugins: PluginSummary[];
     selectedPluginId: string | null;
+    libraryItemsByPlugin: Record<string, LibraryItemSummary[]>;
     onPluginSelect?: (pluginId: string) => void;
+    onAddToService?: (input: AddToServiceInput) => void;
+    addingContentId: string | null;
   }
 
   let {
     plugins,
     selectedPluginId,
-    onPluginSelect
+    libraryItemsByPlugin,
+    onPluginSelect,
+    onAddToService,
+    addingContentId
   }: Props = $props();
 
   const hasPlugins = $derived.by(() => plugins.length > 0);
@@ -25,6 +31,16 @@
       : null;
 
     return explicit ?? plugins[0] ?? null;
+  });
+
+  const selectedLibraryItems = $derived.by(() => {
+    const pluginId = selectedPlugin?.id;
+
+    if (!pluginId) {
+      return [];
+    }
+
+    return libraryItemsByPlugin[pluginId] ?? [];
   });
 </script>
 
@@ -60,10 +76,37 @@
         {#if selectedPlugin.description}
           <p class="description">{selectedPlugin.description}</p>
         {/if}
-        <div class="empty-state">
-          <p class="title">No content in this library yet.</p>
-          <p>Use this plugin's create flow to add your first item, then add it to the service.</p>
-        </div>
+
+        {#if selectedLibraryItems.length === 0}
+          <div class="empty-state">
+            <p class="title">No content in this library yet.</p>
+            <p>Use this plugin's create flow to add your first item, then add it to the service.</p>
+          </div>
+        {:else}
+          <ul class="library-items">
+            {#each selectedLibraryItems as item}
+              <li>
+                <div>
+                  <p class="item-title">{item.title}</p>
+                  <small>{item.pluginType}</small>
+                </div>
+                <button
+                  type="button"
+                  disabled={addingContentId === item.id}
+                  aria-label={`Add ${item.title} to service`}
+                  onclick={() =>
+                    onAddToService?.({
+                      pluginType: item.pluginType,
+                      contentId: item.id,
+                      title: item.title
+                    })}
+                >
+                  {addingContentId === item.id ? "Adding..." : "Add to Service"}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
       </div>
     {/if}
   {/if}
@@ -120,6 +163,9 @@
     margin-top: 0.75rem;
     border-top: 1px solid #1f2937;
     padding-top: 0.75rem;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
 
   .plugin-panel h3 {
@@ -151,5 +197,54 @@
 
   .empty-state p {
     margin: 0.35rem 0 0;
+  }
+
+  .library-items {
+    list-style: none;
+    margin: 0.7rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+    overflow: auto;
+  }
+
+  .library-items li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border: 1px solid #334155;
+    border-radius: 0.55rem;
+    padding: 0.5rem 0.6rem;
+    background: #111827;
+  }
+
+  .item-title {
+    margin: 0;
+    color: #f8fafc;
+    font-size: 0.9rem;
+  }
+
+  .library-items small {
+    color: #94a3b8;
+    text-transform: capitalize;
+  }
+
+  .library-items button {
+    border: 1px solid #1d4ed8;
+    border-radius: 0.45rem;
+    background: #2563eb;
+    color: #eff6ff;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 0.35rem 0.55rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .library-items button:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
   }
 </style>

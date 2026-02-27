@@ -1,4 +1,5 @@
 import type { BackgroundGradient, BackgroundType, TextAlign } from "@worship-presenter/core";
+import { sql } from "drizzle-orm";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 
 export const themes = sqliteTable("themes", {
@@ -13,4 +14,26 @@ export const themes = sqliteTable("themes", {
   fontColor: text("font_color").notNull(),
   textAlign: text("text_align").$type<TextAlign>().notNull(),
   isDefault: integer("is_default", { mode: "boolean" }).notNull().default(false)
+});
+
+export const services = sqliteTable("services", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`)
+});
+
+export const serviceItems = sqliteTable("service_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  serviceId: integer("service_id")
+    .notNull()
+    .references(() => services.id, { onDelete: "cascade" }),
+  pluginType: text("plugin_type").notNull(),
+  contentId: text("content_id").notNull(),
+  order: integer("order").notNull(),
+  themeId: integer("theme_id").references(() => themes.id, { onDelete: "set null" })
 });

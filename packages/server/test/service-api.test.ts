@@ -1,0 +1,341 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createApp } from "../src/app";
+import { closeDatabaseConnection } from "../src/db/client";
+import { initializeDatabase } from "../src/db/migrate";
+import { createServiceStore } from "../src/services/store";
+import { createThemeStore } from "../src/themes/store";
+
+interface TestArtifact {
+  dir: string;
+  close: () => void;
+}
+
+const testArtifacts: TestArtifact[] = [];
+
+const createServiceApp = () => {
+  const dir = mkdtempSync(join(tmpdir(), "wp-service-api-"));
+  const dbPath = join(dir, "app.sqlite");
+
+  const connection = initializeDatabase(dbPath);
+  const themeStore = createThemeStore(connection.db);
+  const serviceStore = createServiceStore(connection.db);
+
+  const { app } = createApp({
+    themeStore,
+    serviceStore
+  });
+
+  testArtifacts.push({
+    dir,
+    close: () => closeDatabaseConnection(connection)
+  });
+
+  return app;
+};
+
+beforeEach(() => {
+  testArtifacts.length = 0;
+});
+
+afterEach(() => {
+  for (const artifact of testArtifacts.splice(0, testArtifacts.length)) {
+    artifact.close();
+    rmSync(artifact.dir, { recursive: true, force: true });
+  }
+});
+
+describe("service routes", () => {
+  test("POST /api/services creates a new service", async () => {
+    const app = createServiceApp();
+
+    const response = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Sunday AM" })
+    });
+
+    expect(response.status).toBe(201);
+
+    const body = (await response.json()) as {
+      id: string;
+      name: string;
+      createdAt: string;
+      updatedAt: string;
+    };
+
+    expect(body.name).toBe("Sunday AM");
+    expect(body.id).toBeTruthy();
+    expect(new Date(body.createdAt).toISOString()).toBe(body.createdAt);
+    expect(new Date(body.updatedAt).toISOString()).toBe(body.updatedAt);
+  });
+
+  test("POST /api/services validates payload", async () => {
+    const app = createServiceApp();
+
+    const response = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "   " })
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  test("GET /api/services/:id returns service with ordered items", async () => {
+    const app = createServiceApp();
+
+    const createResponse = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Main Service" })
+    });
+
+    const created = (await createResponse.json()) as { id: string };
+
+    await app.request(`/api/services/${created.id}/items`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        pluginType: "custom-slides",
+        contentId: "content-1"
+      })
+    });
+
+    await app.request(`/api/services/${created.id}/items`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        pluginType: "songs",
+        contentId: "song-1"
+      })
+    });
+
+    const response = await app.request(`/api/services/${created.id}`);
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as {
+      id: string;
+      items: Array<{ pluginType: string; contentId: string; order: number }>;
+    };
+
+    expect(body.id).toBe(created.id);
+    expect(body.items).toHaveLength(2);
+    expect(body.items[0]).toMatchObject({ pluginType: "custom-slides", contentId: "content-1", order: 0 });
+    expect(body.items[1]).toMatchObject({ pluginType: "songs", contentId: "song-1", order: 1 });
+  });
+
+  test("GET /api/services/:id returns 404 for missing service", async () => {
+    const app = createServiceApp();
+
+    const response = await app.request("/api/services/999");
+
+    expect(response.status).toBe(404);
+  });
+
+  test("POST /api/services/:id/items adds item", async () => {
+    const app = createServiceApp();
+
+    const createResponse = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Service" })
+    });
+
+    const created = (await createResponse.json()) as { id: string };
+
+    const response = await app.request(`/api/services/${created.id}/items`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        pluginType: "custom-slides",
+        contentId: "content-a",
+        themeId: "1"
+      })
+    });
+
+    expect(response.status).toBe(201);
+
+    const body = (await response.json()) as {
+      id: string;
+      serviceId: string;
+      pluginType: string;
+      contentId: string;
+      order: number;
+      themeId: string | null;
+    };
+
+    expect(body.serviceId).toBe(created.id);
+    expect(body.pluginType).toBe("custom-slides");
+    expect(body.contentId).toBe("content-a");
+    expect(body.order).toBe(0);
+    expect(body.themeId).toBe("1");
+  });
+
+  test("POST /api/services/:id/items validates payload", async () => {
+    const app = createServiceApp();
+
+    const createResponse = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Service" })
+    });
+
+    const created = (await createResponse.json()) as { id: string };
+
+    const response = await app.request(`/api/services/${created.id}/items`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        pluginType: "",
+        contentId: "content-a"
+      })
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  test("DELETE /api/services/:id/items/:itemId removes item and reorders remaining", async () => {
+    const app = createServiceApp();
+
+    const createResponse = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Service" })
+    });
+
+    const created = (await createResponse.json()) as { id: string };
+
+    const first = (await (
+      await app.request(`/api/services/${created.id}/items`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          pluginType: "custom-slides",
+          contentId: "content-1"
+        })
+      })
+    ).json()) as { id: string };
+
+    await app.request(`/api/services/${created.id}/items`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        pluginType: "songs",
+        contentId: "content-2"
+      })
+    });
+
+    const deleteResponse = await app.request(`/api/services/${created.id}/items/${first.id}`, {
+      method: "DELETE"
+    });
+
+    expect(deleteResponse.status).toBe(200);
+
+    const serviceResponse = await app.request(`/api/services/${created.id}`);
+    const service = (await serviceResponse.json()) as { items: Array<{ contentId: string; order: number }> };
+
+    expect(service.items).toHaveLength(1);
+    expect(service.items[0]).toMatchObject({ contentId: "content-2", order: 0 });
+  });
+
+  test("DELETE /api/services/:id/items/:itemId returns 404 for missing item", async () => {
+    const app = createServiceApp();
+
+    const createResponse = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Service" })
+    });
+
+    const created = (await createResponse.json()) as { id: string };
+
+    const deleteResponse = await app.request(`/api/services/${created.id}/items/777`, {
+      method: "DELETE"
+    });
+
+    expect(deleteResponse.status).toBe(404);
+  });
+
+  test("PUT /api/services/:id/items/reorder applies requested order", async () => {
+    const app = createServiceApp();
+
+    const createResponse = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Service" })
+    });
+
+    const created = (await createResponse.json()) as { id: string };
+
+    const first = (await (
+      await app.request(`/api/services/${created.id}/items`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          pluginType: "custom-slides",
+          contentId: "first"
+        })
+      })
+    ).json()) as { id: string };
+
+    const second = (await (
+      await app.request(`/api/services/${created.id}/items`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          pluginType: "songs",
+          contentId: "second"
+        })
+      })
+    ).json()) as { id: string };
+
+    const response = await app.request(`/api/services/${created.id}/items/reorder`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        itemIds: [second.id, first.id]
+      })
+    });
+
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as { items: Array<{ id: string; order: number }> };
+    expect(body.items).toHaveLength(2);
+    expect(body.items[0]).toMatchObject({ id: second.id, order: 0 });
+    expect(body.items[1]).toMatchObject({ id: first.id, order: 1 });
+  });
+
+  test("PUT /api/services/:id/items/reorder rejects mismatched ids", async () => {
+    const app = createServiceApp();
+
+    const createResponse = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Service" })
+    });
+
+    const created = (await createResponse.json()) as { id: string };
+
+    await app.request(`/api/services/${created.id}/items`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        pluginType: "custom-slides",
+        contentId: "first"
+      })
+    });
+
+    const response = await app.request(`/api/services/${created.id}/items/reorder`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        itemIds: ["999"]
+      })
+    });
+
+    expect(response.status).toBe(400);
+  });
+});

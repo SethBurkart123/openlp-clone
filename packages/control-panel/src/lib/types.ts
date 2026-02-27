@@ -12,6 +12,32 @@ export interface ServiceItemSummary {
   id: string;
   title: string;
   pluginType: string;
+  contentId: string;
+  order: number;
+  themeId: string | null;
+}
+
+export interface ServiceSummary {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServiceWithItems extends ServiceSummary {
+  items: ServiceItemSummary[];
+}
+
+export interface LibraryItemSummary {
+  id: string;
+  title: string;
+  pluginType: string;
+}
+
+export interface AddToServiceInput {
+  pluginType: string;
+  contentId: string;
+  title: string;
 }
 
 export type ControlConnectionStatus =
