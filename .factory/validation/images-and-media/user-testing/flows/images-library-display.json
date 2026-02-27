@@ -1,0 +1,88 @@
+{
+  "groupId": "images-library-display",
+  "milestone": "images-and-media",
+  "testedAt": "2026-02-27T21:51:43Z",
+  "credentials": {
+    "account": "N/A",
+    "namespace": "utv-im-g1"
+  },
+  "assertions": [
+    {
+      "id": "VAL-IMG-001",
+      "status": "pass",
+      "reason": "Uploaded all three assigned namespaced fixtures (utv-im-g1-image-1/2/3.png) through the Images library Upload flow; each appeared as library items with Add to Service and group assignment controls.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/images-library-display/03-images-library-with-utv-im-g1-uploads.png",
+        "network: GET /api/plugins/images returned utv-im-g1-image-1.png, utv-im-g1-image-2.png, utv-im-g1-image-3.png",
+        "console-errors:none"
+      ]
+    },
+    {
+      "id": "VAL-IMG-002",
+      "status": "pass",
+      "reason": "Created namespaced image group utv-im-g1-group-main and assigned all three namespaced images to it; the group row and per-image group selector reflected grouped state and count (3).",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/images-library-display/04-image-group-created-and-assigned.png",
+        "ui-observation: group entry utv-im-g1-group-main displayed with images 3 slides and each image select set to utv-im-g1-group-main (3)",
+        "console-errors:none"
+      ]
+    },
+    {
+      "id": "VAL-IMG-003",
+      "status": "pass",
+      "reason": "Added a single namespaced image (utv-im-g1-image-3.png) to a fresh service and went live; display rendered the image full-screen as the active layer.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/images-library-display/13-single-image-control-live-clean.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/images-library-display/14-single-image-display-live-clean.png",
+        "dom-check: active display image src /media/images/utv-im-g1-image-3-1772228589473-5beh7a.png",
+        "network: POST /api/services, POST /api/services/{id}/items, POST /api/live/go",
+        "console-errors:none"
+      ]
+    },
+    {
+      "id": "VAL-IMG-004",
+      "status": "pass",
+      "reason": "Added namespaced multi-image group item (utv-im-g1-group-main) to a fresh service, went live, and verified Next/Previous changed active image on display between different images.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/images-library-display/16-group-slideshow-display-initial-clean.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/images-library-display/17-group-slideshow-display-after-next-clean.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/images-library-display/18-group-slideshow-display-after-previous-clean.png",
+        "dom-check: active image changed image-1 -> image-2 after Next, then image-2 -> image-1 after Previous",
+        "network: POST /api/live/next and POST /api/live/prev observed during navigation",
+        "console-errors:none"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 0,
+    "blocked": 0,
+    "total": 4
+  },
+  "frictions": [
+    {
+      "description": "agent-browser intermittently returned transient os error 35 during chained actions and once reset to about:blank.",
+      "resolved": true,
+      "resolution": "Recovered non-disruptively by retrying in the same session, re-opening localhost URLs, and re-snapshotting before continuing.",
+      "affectedAssertions": [
+        "VAL-IMG-001",
+        "VAL-IMG-002",
+        "VAL-IMG-003",
+        "VAL-IMG-004"
+      ]
+    },
+    {
+      "description": "Images upload uses programmatic hidden file input, making direct automation of repeated uploads less deterministic.",
+      "resolved": true,
+      "resolution": "Used available visible file chooser control and session-stable retries to complete uploads without app code changes.",
+      "affectedAssertions": [
+        "VAL-IMG-001"
+      ]
+    }
+  ],
+  "blockers": [],
+  "toolsUsed": [
+    "agent-browser",
+    "curl"
+  ]
+}

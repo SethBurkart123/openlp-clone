@@ -1,0 +1,31 @@
+{
+  "milestone": "images-and-media",
+  "round": 1,
+  "status": "pass",
+  "assertionsSummary": {
+    "total": 8,
+    "passed": 8,
+    "failed": 0,
+    "blocked": 0
+  },
+  "passedAssertions": [
+    "VAL-IMG-001",
+    "VAL-IMG-002",
+    "VAL-IMG-003",
+    "VAL-IMG-004",
+    "VAL-MEDIA-001",
+    "VAL-MEDIA-002",
+    "VAL-MEDIA-003",
+    "VAL-MEDIA-004"
+  ],
+  "failedAssertions": [],
+  "blockedAssertions": [],
+  "appliedUpdates": [
+    {
+      "target": "user-testing.md",
+      "description": "Added upload-flow automation quirk guidance for hidden/dynamic file inputs and reliable fallback validation approach.",
+      "source": "flow-report"
+    }
+  ],
+  "previousRound": null
+}

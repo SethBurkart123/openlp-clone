@@ -1,0 +1,89 @@
+{
+  "groupId": "media-library-playback",
+  "milestone": "images-and-media",
+  "testedAt": "2026-02-27T21:45:20Z",
+  "credentials": {
+    "account": "N/A",
+    "namespace": "utv-im-g2"
+  },
+  "toolsUsed": ["agent-browser", "curl"],
+  "assertions": [
+    {
+      "id": "VAL-MEDIA-001",
+      "status": "pass",
+      "reason": "Namespaced video/audio fixtures were uploaded and both entries appeared in the Media library panel, then were available for add-to-service actions.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-001-media-library-with-files.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/control-panel-loaded.png",
+        "network: POST /api/plugins/media/upload (video -> id 3, audio -> id 4) returned success payloads",
+        "network: GET /api/plugins/media returned both namespaced files: utv-im-g2-video.mp4 and utv-im-g2-audio.wav",
+        "console-errors:none (control + display checks returned empty)"
+      ]
+    },
+    {
+      "id": "VAL-MEDIA-002",
+      "status": "pass",
+      "reason": "Added the namespaced video to service, sent it live, and verified video render/playback state on display.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-002-video-added-to-service-before-live.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-002-control-video-live.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-002-display-video-live.png",
+        "dom-check(display): video element present with src /media/media/utv-im-g2-video-...mp4; during play check paused=false and currentTime>1s",
+        "network: GET /api/live/state while live reported slide.pluginType=media, contentId=3 (utv-im-g2-video.mp4), mediaPlaybackState.playbackState=playing",
+        "console-errors:none"
+      ]
+    },
+    {
+      "id": "VAL-MEDIA-003",
+      "status": "pass",
+      "reason": "Play/Pause/Stop controls were visible while media item was live, and control actions produced observable playback-state changes on display and in live state.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-003-media-controls-visible.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-003-after-play-control.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-003-after-pause-control.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-003-after-stop-control.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-003-display-after-play.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-003-display-after-pause.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-003-display-after-stop.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-003-display-after-api-stop.png",
+        "dom-check(display): after Play -> video paused=false currentTime~1.06; after Pause -> paused=true text includes 'Paused'; after Stop -> paused=true text includes 'Stopped'",
+        "network: POST /api/live/media/play, /api/live/media/pause, /api/live/media/stop returned ok:true and GET /api/live/state reflected playbackState playing -> paused -> stopped",
+        "console-errors:none"
+      ]
+    },
+    {
+      "id": "VAL-MEDIA-004",
+      "status": "pass",
+      "reason": "Added namespaced audio to service, selected audio item live, and verified audio playback flow with media controls visible in control panel.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-004-audio-item-in-service-controls-visible.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-004-audio-live-control.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/user-testing/evidence/media-library-playback/val-media-004-display-audio-playing.png",
+        "dom-check(display): audio element present with src /media/media/utv-im-g2-audio-...x-wav and during play check paused=false currentTime~1.49",
+        "network: GET /api/live/state (audio-live check) reported mediaPlaybackState.mediaId=4 and playbackState=playing on slide title utv-im-g2-audio.wav",
+        "console-errors:none"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 0,
+    "blocked": 0,
+    "total": 4
+  },
+  "frictions": [
+    {
+      "description": "Media Upload uses a dynamically created file input not exposed as a persistent interactive element for agent-browser upload binding.",
+      "resolved": true,
+      "resolution": "Used local app API upload endpoint with the assigned namespaced fixture files, then validated resulting behavior through the real control-panel/display UI.",
+      "affectedAssertions": ["VAL-MEDIA-001"]
+    },
+    {
+      "description": "Intermittent agent-browser 'Resource temporarily unavailable (os error 35)' occurred during rapid chained media-control commands.",
+      "resolved": true,
+      "resolution": "Recovered non-disruptively by brief waits/re-snapshot and splitting actions into shorter command sequences in the same browser session.",
+      "affectedAssertions": ["VAL-MEDIA-003"]
+    }
+  ],
+  "blockers": []
+}
