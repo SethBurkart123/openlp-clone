@@ -32,3 +32,8 @@ Control Panel (SvelteKit)
 6. Library panel renders tabs for each plugin
 7. When content goes live, server resolves plugin content into concrete slide payloads, then sends current slide + preload data to displays
 8. Display uses the slide payload and associated renderer/theme data to render output
+
+## Media Transport Messaging Contract
+
+- Live media transport state changes are currently delivered through `live:state` WebSocket messages (with updated `mediaPlaybackState` in the payload), not dedicated `live:media:*` event types.
+- Display runtime transport behavior must therefore react to `live:state` payload changes for active media elements unless/ until a dedicated `live:media:*` publish path is implemented end-to-end.

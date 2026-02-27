@@ -1,0 +1,59 @@
+{
+  "milestone": "images-and-media",
+  "round": 1,
+  "status": "fail",
+  "validatorsRun": {
+    "test": {
+      "passed": true,
+      "command": "bun test",
+      "exitCode": 0
+    },
+    "typecheck": {
+      "passed": true,
+      "command": "bun run typecheck",
+      "exitCode": 0
+    },
+    "lint": {
+      "passed": true,
+      "command": "bun run lint",
+      "exitCode": 0
+    }
+  },
+  "reviewsSummary": {
+    "total": 2,
+    "passed": 0,
+    "failed": 2,
+    "failedFeatures": [
+      "images-plugin",
+      "media-plugin"
+    ]
+  },
+  "blockingIssues": [
+    {
+      "featureId": "images-plugin",
+      "severity": "blocking",
+      "description": "Control-panel image upload can leave temporary image ids in library state after refresh failure, allowing invalid service items that resolve to fallback text instead of the uploaded image."
+    },
+    {
+      "featureId": "media-plugin",
+      "severity": "blocking",
+      "description": "Display runtime does not imperatively apply play/pause/stop transport changes to active media elements, so playback state updates are broadcast but not reliably enacted on displays."
+    }
+  ],
+  "appliedUpdates": [],
+  "suggestedGuidanceUpdates": [
+    {
+      "target": "AGENTS.md",
+      "suggestion": "Add guidance that new plugin content integrations should avoid adding plugin-type rendering branches in LiveEngine and instead use plugin-registered rendering/resolution paths wherever feasible.",
+      "evidence": "images-plugin review observed architecture guidance emphasizes plugin-provided rendering, while LiveEngine contains hard-coded pluginType branches expanded by recent milestone work.",
+      "isSystemic": false
+    }
+  ],
+  "rejectedObservations": [
+    {
+      "observation": "Recommend adjusting feature-worker skill TDD strictness wording based on fix-first workflow patterns.",
+      "reason": "already-documented in .factory/validation/songs-and-persistence/scrutiny/synthesis.json and does not need duplicate recommendation in this round"
+    }
+  ],
+  "previousRound": null
+}

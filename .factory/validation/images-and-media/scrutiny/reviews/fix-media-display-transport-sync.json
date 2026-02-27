@@ -1,0 +1,45 @@
+{
+  "featureId": "fix-media-display-transport-sync",
+  "reviewedAt": "2026-02-27T20:52:49Z",
+  "commitId": "382e617",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The fix adds display-side imperative media transport helpers and a regression assertion in display-route tests, but it does not actually resolve the prior blocking failure. The new handlers are wired to websocket message types that are never emitted by the server, and the existing live:state re-render path still uses slide-id-based caching that prevents updated media HTML/playback state from being applied for play/pause/stop transitions.",
+    "issues": [
+      {
+        "file": "packages/display/public/index.html",
+        "line": 943,
+        "severity": "blocking",
+        "description": "New transport logic only runs for `live:media:play|pause|stop` message types, but the server sync path continues to broadcast only `live:state` updates for media transport changes (see packages/server/src/live/live-engine.ts:930). A repo-wide search shows no producer for `live:media:*`, so the imperative play/pause/stop handlers are effectively unreachable in real runtime flow and prior playback-sync failure remains."
+      },
+      {
+        "file": "packages/display/public/index.html",
+        "line": 462,
+        "severity": "blocking",
+        "description": "Fallback transport propagation via `live:state` is still undermined by slide caching: `getCachedOrRenderedSlide` keys by slide id and returns cached HTML for repeated ids. The server rebuilds media slide HTML for playback changes but keeps the same id (`id: currentSlide.id` in packages/server/src/live/live-engine.ts:769), so updated play/pause/stop HTML/state is not reliably re-applied on the display."
+      },
+      {
+        "file": "packages/server/test/display-route.test.ts",
+        "line": 21,
+        "severity": "non_blocking",
+        "description": "The added regression test is string-presence based (contains checks) and does not verify that transport commands execute in response to actual emitted websocket events, so it can pass while runtime synchronization remains broken."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "knowledge",
+      "observation": "Shared docs do not clearly capture the media transport delivery contract (current runtime uses `live:state` updates rather than dedicated `live:media:*` websocket events), which likely contributed to an implementation that added handlers for message types not produced by the server.",
+      "evidence": "Display expects `live:media:*` at packages/display/public/index.html:943-953, while server broadcast path remains `createLiveStateMessage(payload)` in packages/server/src/live/live-engine.ts:930 and core sync types enumerate only slide/update/preload + live:state/display connect/disconnect in packages/core/src/index.ts:265-311."
+    },
+    {
+      "area": "skills",
+      "observation": "feature-worker procedure (TDD step) was not followed in this fix session; implementation preceded regression test creation.",
+      "evidence": "Handoff for session 6b265426-daa0-4d36-9ea2-c52432e41a18 records skillFeedback.followedProcedure=false with deviation at step '4. Write Tests First (TDD)'."
+    }
+  ],
+  "addressesFailureFrom": "/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/images-and-media/scrutiny/reviews/media-plugin.json",
+  "summary": "FAIL: Reviewed fix feature commit 382e617, prior failing media-plugin review, handoff, and transcript skeleton. Although imperative media handlers were added to the display HTML, they are attached to websocket message types not emitted by the server, and the existing slide-id cache behavior still blocks playback-state HTML updates via live:state. The original blocking transport-sync failure is not fully resolved."
+}
