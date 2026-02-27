@@ -1,0 +1,40 @@
+{
+  "featureId": "media-plugin",
+  "reviewedAt": "2026-02-27T20:12:15Z",
+  "commitId": "7f93f6d",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "Media upload/list/delete APIs, plugin resolver/renderer wiring, and control-panel media library + transport controls are implemented and generally align with VAL-MEDIA-001/003/004 expectations. However, the display runtime does not enact play/pause/stop commands on already-rendered HTML media elements, so playback-sync behavior required by the feature description and expectedBehavior is not actually fulfilled for user-visible media playback control on displays.",
+    "issues": [
+      {
+        "file": "packages/display/public/index.html",
+        "line": 851,
+        "severity": "blocking",
+        "description": "Display WebSocket handler accepts live:state updates but never applies media playback state changes to DOM media elements (no logic to query <video>/<audio> nodes and call play()/pause(), nor to reset on stop). As a result, POST /api/live/media/play|pause|stop updates state payloads but does not reliably control playback on already-rendered slides, violating playback sync requirements."
+      },
+      {
+        "file": "packages/plugins/media/src/renderer.ts",
+        "line": 145,
+        "severity": "blocking",
+        "description": "Playback state is encoded only as static HTML attributes/overlay plus conditional autoplay during render. Since autoplay only affects initial element creation and the display does not imperatively react to subsequent state updates, play/pause/stop transitions from control panel are not enforced on active media elements."
+      },
+      {
+        "file": "packages/server/src/live/live-engine.ts",
+        "line": 762,
+        "severity": "blocking",
+        "description": "setMediaPlaybackState rebuilds slide HTML and rebroadcasts live state, but this depends on the display re-render side effect to change playback. Without display-side imperative media control, server-level playback transitions are effectively cosmetic (HTML/state only) and do not guarantee real media transport synchronization across displays."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "feature-worker procedure says to write tests before implementation (TDD), but transcript skeleton/handoff indicate baseline fixes and implementation work occurred before media-specific tests were finalized; this appears to be common in this repo flow and the skill guidance may be too rigid relative to reality.",
+      "evidence": "worker-transcripts.jsonl entry for session cf998df5-a570-4b8d-a5f4-aafb485deb61 includes skillFeedback.followedProcedure=false with deviation at step '1.3 Baseline Validation' and describes fixing existing failures before full verification."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Feature implementation is substantial and covers media CRUD, rendering paths, and control-panel transport UI, but fails milestone-critical playback synchronization semantics: live play/pause/stop commands do not actually drive display media element transport behavior. Marking as fail until display-side media playback control is wired to live state updates."
+}

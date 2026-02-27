@@ -1,0 +1,40 @@
+{
+  "featureId": "images-plugin",
+  "reviewedAt": "2026-02-27T20:07:38Z",
+  "commitId": "cfbd46e",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature delivers the required images plugin surface (upload/list/group/assign/delete APIs, resolver/renderer, control-panel tab, and service/live integration), but one blocking error-state bug remains in the upload flow and can create invalid image service items after a partial refresh failure.",
+    "issues": [
+      {
+        "file": "packages/control-panel/src/routes/+page.svelte",
+        "line": 2618,
+        "severity": "blocking",
+        "description": "Upload uses an optimistic placeholder item id (`temp-image:...`) before server confirmation, and if the follow-up library refresh fails after a successful upload, the code returns early without replacing/removing the placeholder. Users can then add that temporary id to a service; add-to-service posts item.id as contentId (`/api/services/:id/items`), but the images resolver rejects that format and returns no slides, producing incorrect live output (fallback text slide instead of the uploaded image). Evidence chain: optimistic id/add at lines 2618-2635, early return on refresh failure at 2651-2659, add-to-service contentId forwarding at 1779-1782, resolver parse rejection path in packages/plugins/images/src/index.ts lines 132-136."
+      },
+      {
+        "file": "packages/server/src/plugins/images-routes.ts",
+        "line": 200,
+        "severity": "non_blocking",
+        "description": "Upload validation only checks extension/MIME metadata and then writes bytes directly to disk. There is no payload size limit and no content sniffing to ensure the uploaded bytes are actually an image. This can lead to oversized or mislabeled uploads being accepted and later failing at render time."
+      },
+      {
+        "file": "packages/server/src/plugins/images-store.ts",
+        "line": 155,
+        "severity": "suggestion",
+        "description": "createImage() / createGroup() fetch the inserted row via full-table orderBy(...).all().at(-1). This matches existing repo patterns but is concurrency-fragile under multi-writer scenarios; a deterministic retrieval tied to the insert would be safer."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "conventions",
+      "observation": "Shared architecture docs describe plugin-first rendering, but live rendering remains hard-coded by plugin type in LiveEngine. Images extends this pattern further, increasing coupling between server live orchestration and specific plugins.",
+      "evidence": ".factory/library/architecture.md states plugin-provided rendering flow; commit adds direct plugin renderer import/use in packages/server/src/live/live-engine.ts (import at line 12, branch at lines 576-603)."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed feature images-plugin (worker session 65b0c172-49b9-4725-91e1-56f4eddfcf65) via mission metadata, handoff, transcript skeleton, and commit diff cfbd46e. Core milestone behavior is largely implemented, but a blocking upload error-path bug can leave temporary image ids in the library and produce invalid service items/live output. Marked fail until that flow is corrected."
+}
