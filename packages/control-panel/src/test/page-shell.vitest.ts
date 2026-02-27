@@ -56,9 +56,18 @@ class MockWebSocket {
 
 describe("control-panel shell page", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
+  let customSlideSets: Array<{ id: string; title: string; slideCount: number; createdAt: string; updatedAt: string }>;
+  let preserveCustomSlideSetOnDelete = false;
+  let failCustomSlidesRefreshAfterDelete = false;
+  let customSlidesListRequestCount = 0;
 
   beforeEach(() => {
     MockWebSocket.instances = [];
+
+    customSlideSets = [];
+    preserveCustomSlideSetOnDelete = false;
+    failCustomSlidesRefreshAfterDelete = false;
+    customSlidesListRequestCount = 0;
 
     fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? "GET";
@@ -100,15 +109,36 @@ describe("control-panel shell page", () => {
       }
 
       if (url.endsWith("/api/plugins/custom-slides") && method === "GET") {
+        customSlidesListRequestCount += 1;
+
+        if (failCustomSlidesRefreshAfterDelete && customSlidesListRequestCount > 1) {
+          return new Response(JSON.stringify({ error: "Refresh failed" }), {
+            status: 500,
+            headers: { "content-type": "application/json" }
+          });
+        }
+
         return new Response(
           JSON.stringify({
-            slideSets: []
+            slideSets: customSlideSets
           }),
           {
             status: 200,
             headers: { "content-type": "application/json" }
           }
         );
+      }
+
+      if (url.includes("/api/plugins/custom-slides/") && method === "DELETE") {
+        const slideSetId = url.split("/").at(-1) ?? "";
+
+        if (!preserveCustomSlideSetOnDelete) {
+          customSlideSets = customSlideSets.filter((slideSet) => slideSet.id !== slideSetId);
+        }
+
+        return new Response(null, {
+          status: 204
+        });
       }
 
       if (url.endsWith("/api/themes") && method === "GET") {
@@ -232,5 +262,85 @@ describe("control-panel shell page", () => {
     await waitFor(() => {
       expect(screen.getByText(/Output is currently blanked/i)).toBeInTheDocument();
     });
+  });
+
+  test("deleting custom slides removes the item from library after refresh", async () => {
+    customSlideSets = [
+      {
+        id: "set-1",
+        title: "Welcome",
+        slideCount: 2,
+        createdAt: new Date(2026, 0, 1).toISOString(),
+        updatedAt: new Date(2026, 0, 1).toISOString()
+      }
+    ];
+
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Welcome")).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Delete Welcome" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Deleted Welcome.")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Welcome")).not.toBeInTheDocument();
+  });
+
+  test("shows explicit message when deleted item still appears after refresh", async () => {
+    customSlideSets = [
+      {
+        id: "set-2",
+        title: "Announcements",
+        slideCount: 1,
+        createdAt: new Date(2026, 0, 1).toISOString(),
+        updatedAt: new Date(2026, 0, 1).toISOString()
+      }
+    ];
+    preserveCustomSlideSetOnDelete = true;
+
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Announcements")).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Delete Announcements" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/still visible/i)).toBeInTheDocument();
+    });
+
+    expect(screen.getByText("Announcements")).toBeInTheDocument();
+  });
+
+  test("shows refresh failure message when library reload fails after delete", async () => {
+    customSlideSets = [
+      {
+        id: "set-3",
+        title: "Call to Worship",
+        slideCount: 2,
+        createdAt: new Date(2026, 0, 1).toISOString(),
+        updatedAt: new Date(2026, 0, 1).toISOString()
+      }
+    ];
+    failCustomSlidesRefreshAfterDelete = true;
+
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Call to Worship")).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Delete Call to Worship" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/library refresh failed/i)).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Call to Worship")).not.toBeInTheDocument();
   });
 });

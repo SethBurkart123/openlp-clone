@@ -149,6 +149,45 @@
     }));
   };
 
+  interface LoadCustomSlidesLibraryOptions {
+    surfaceErrors?: boolean;
+    preserveExisting?: boolean;
+    failureMessagePrefix?: string;
+  }
+
+  interface LoadCustomSlidesLibraryResult {
+    ok: boolean;
+    items: LibraryItemSummary[];
+  }
+
+  const applyCustomSlidesLibraryItems = (mapped: LibraryItemSummary[]) => {
+    libraryItemsByPlugin = {
+      ...libraryItemsByPlugin,
+      [customSlidesPluginId]: mapped
+    };
+
+    const nextTitles = { ...contentTitleById };
+
+    Object.keys(nextTitles).forEach((key) => {
+      if (key.startsWith(`${customSlidesPluginId}:`)) {
+        delete nextTitles[key];
+      }
+    });
+
+    mapped.forEach((item) => {
+      nextTitles[`${customSlidesPluginId}:${item.id}`] = item.title;
+    });
+
+    contentTitleById = nextTitles;
+  };
+
+  const removeCustomSlidesLibraryItem = (slideSetId: string): LibraryItemSummary[] => {
+    const existing = libraryItemsByPlugin[customSlidesPluginId] ?? [];
+    const next = existing.filter((item) => item.id !== slideSetId);
+    applyCustomSlidesLibraryItems(next);
+    return existing;
+  };
+
   const buildLibraryItemsForPlugin = (plugin: PluginSummary): LibraryItemSummary[] => {
     const predefinedTitles = defaultLibraryTitlesByPlugin[plugin.id] ?? [
       `${plugin.label} Item 1`,
@@ -188,7 +227,11 @@
     contentTitleById = nextTitles;
   };
 
-  const loadCustomSlidesLibrary = async () => {
+  const loadCustomSlidesLibrary = async (
+    options: LoadCustomSlidesLibraryOptions = {}
+  ): Promise<LoadCustomSlidesLibraryResult> => {
+    const { surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
+
     try {
       const response = await fetch(customSlidesEndpoint, {
         headers: {
@@ -205,26 +248,28 @@
       };
 
       const mapped = mapCustomSlidesLibraryItems(payload.slideSets ?? []);
-
-      libraryItemsByPlugin = {
-        ...libraryItemsByPlugin,
-        [customSlidesPluginId]: mapped
+      applyCustomSlidesLibraryItems(mapped);
+      return {
+        ok: true,
+        items: mapped
       };
+    } catch (error) {
+      if (!preserveExisting) {
+        applyCustomSlidesLibraryItems([]);
+      }
 
-      const nextTitles = { ...contentTitleById };
+      if (surfaceErrors) {
+        const message = error instanceof Error ? error.message : "Unknown error";
+        serviceMessage = `${failureMessagePrefix ?? "Could not refresh custom slides library"}: ${message}.`;
+      }
 
-      mapped.forEach((item) => {
-        nextTitles[`${customSlidesPluginId}:${item.id}`] = item.title;
-      });
-
-      contentTitleById = nextTitles;
-    } catch {
-      libraryItemsByPlugin = {
-        ...libraryItemsByPlugin,
-        [customSlidesPluginId]: []
+      return {
+        ok: false,
+        items: libraryItemsByPlugin[customSlidesPluginId] ?? []
       };
     }
   };
+
 
   const loadThemes = async () => {
     try {
@@ -971,6 +1016,7 @@
     }
 
     deletingCustomSlidesId = item.id;
+    const previousCustomSlidesItems = removeCustomSlidesLibraryItem(item.id);
 
     try {
       const response = await fetch(`${customSlidesEndpoint}/${item.id}`, {
@@ -984,9 +1030,25 @@
         throw new Error(`Failed to delete custom slides (${response.status})`);
       }
 
-      await loadCustomSlidesLibrary();
+      const refreshResult = await loadCustomSlidesLibrary({
+        surfaceErrors: true,
+        preserveExisting: true,
+        failureMessagePrefix: `Deleted ${item.title}, but the library refresh failed`
+      });
+
+      if (!refreshResult.ok) {
+        return;
+      }
+
+      if (refreshResult.items.some((libraryItem) => libraryItem.id === item.id)) {
+        applyCustomSlidesLibraryItems(previousCustomSlidesItems);
+        serviceMessage = `Delete completed, but ${item.title} is still visible. Please retry or reload.`;
+        return;
+      }
+
       serviceMessage = `Deleted ${item.title}.`;
     } catch {
+      applyCustomSlidesLibraryItems(previousCustomSlidesItems);
       serviceMessage = "Could not delete this custom slide set.";
     } finally {
       deletingCustomSlidesId = null;
