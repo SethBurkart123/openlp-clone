@@ -1,0 +1,28 @@
+{
+  "featureId": "view-templates",
+  "reviewedAt": "2026-02-27T23:43:42Z",
+  "commitId": "d40d72863f83061b18b4324a0d5ccd7e03bae5ed",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "The feature is implemented end-to-end across core/server/display/control-panel and matches the required behavior: built-in templates exist, plugin template registration is supported, per-screen template-specific live rendering is emitted over WebSocket, control-panel shows template previews, and regression/feature tests cover simultaneous mixed-template rendering plus template switching mid-service.",
+    "issues": [
+      {
+        "file": "packages/control-panel/src/lib/components/ScreenManagementPanel.svelte",
+        "line": 140,
+        "severity": "non_blocking",
+        "description": "Template preview HTML from `/api/view-templates` is rendered with `{@html ...}` without sanitization. Because template previews can come from plugin-registered templates, malicious/unsafe markup could execute in the operator UI if an untrusted plugin is loaded."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The feature-worker skill requires manual verification with concrete `interactiveChecks`, but this run reported `interactiveChecks: []` and did not perform browser/manual checks despite `skillFeedback.followedProcedure` being true.",
+      "evidence": "Skill requirement: `.factory/skills/feature-worker/SKILL.md` (Manual Verification section, lines ~76-85). Handoff: `/Users/sethburkart/.factory/missions/53058e95-a1df-4697-a0fe-6e901ad7de24/handoffs/2026-02-27T23-28-01-120Z__view-templates__2f40c137-90ac-4dcf-a697-f57f44205792.json` shows `\"interactiveChecks\": []` and `\"followedProcedure\": true`. Transcript skeleton summary contains no `agent-browser` invocation."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed feature `view-templates` at commit d40d72863f83061b18b4324a0d5ccd7e03bae5ed. Implementation satisfies functional requirements and expected behavior with strong targeted test coverage; review passes with one non-blocking security hardening note around unsanitized preview HTML rendering in control-panel."
+}

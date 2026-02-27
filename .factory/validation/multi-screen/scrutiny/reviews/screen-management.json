@@ -1,0 +1,40 @@
+{
+  "featureId": "screen-management",
+  "reviewedAt": "2026-02-27T23:35:36Z",
+  "commitId": "51dddc7",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature adds core screen records, management APIs, and control-panel UI, but the server does not publish display lifecycle events to control clients. As implemented, the control panel cannot reliably auto-discover newly connected displays or update offline state when displays disconnect, which is required behavior.",
+    "issues": [
+      {
+        "file": "packages/server/src/websocket/sync-engine.ts",
+        "line": 168,
+        "severity": "blocking",
+        "description": "On display connect, the engine sends `display:connect` only to the connecting socket (`sendToSocket`) and does not broadcast to control clients. The control panel relies on `display:connect` to trigger `loadScreens()` (`packages/control-panel/src/routes/+page.svelte:3796-3798`), so new screens do not auto-appear when they connect."
+      },
+      {
+        "file": "packages/server/src/websocket/sync-engine.ts",
+        "line": 270,
+        "severity": "blocking",
+        "description": "On display disconnect, `display:disconnect` is broadcast only to `connection.topic` (display topic for display sockets), not to control clients. This prevents the control panel from receiving disconnect events it uses to refresh screen status, so screens may remain shown as online instead of offline until a manual refresh/reload."
+      },
+      {
+        "file": "packages/server/src/screens/routes.ts",
+        "line": 78,
+        "severity": "non_blocking",
+        "description": "Template updates accept any non-empty string and do not validate against known template IDs before persisting. This allows invalid template assignments via API that can produce unsupported render hint values downstream."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The feature-worker procedure and feedback marked procedure adherence, but the verification set did not include an end-to-end control-panel check that real server-emitted display lifecycle events reach control clients. This gap allowed a websocket topic-routing defect to pass while UI tests only injected mocked `display:connect`/`display:disconnect` frames.",
+      "evidence": "Handoff interactive checks only mention API/websocket script verification; control-panel tests at `packages/control-panel/src/test/page-shell.vitest.ts:1157-1216` manually emit lifecycle messages; server behavior in `packages/server/src/websocket/sync-engine.ts:168-171` and `:270-273` does not broadcast those lifecycle events to control topic."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Fail: screen lifecycle event fanout is incomplete. Connect/disconnect events are not delivered to control clients, so required auto-discovery/offline UI behavior is not reliably satisfied despite otherwise solid API/UI additions."
+}

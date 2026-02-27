@@ -1,0 +1,58 @@
+{
+  "milestone": "multi-screen",
+  "round": 1,
+  "status": "fail",
+  "validatorsRun": {
+    "test": {
+      "passed": true,
+      "command": "bun test",
+      "exitCode": 0
+    },
+    "typecheck": {
+      "passed": true,
+      "command": "bun run typecheck",
+      "exitCode": 0
+    },
+    "lint": {
+      "passed": true,
+      "command": "bun run lint",
+      "exitCode": 0
+    }
+  },
+  "reviewsSummary": {
+    "total": 2,
+    "passed": 1,
+    "failed": 1,
+    "failedFeatures": [
+      "screen-management"
+    ]
+  },
+  "blockingIssues": [
+    {
+      "featureId": "screen-management",
+      "severity": "blocking",
+      "description": "On display connect, the sync engine emits display:connect only to the connecting display socket instead of broadcasting to control clients, so the screen management UI cannot auto-discover newly connected displays."
+    },
+    {
+      "featureId": "screen-management",
+      "severity": "blocking",
+      "description": "On display disconnect, the sync engine emits display:disconnect only on the display topic rather than to control clients, so the control panel may fail to transition screens to offline until a manual refresh."
+    }
+  ],
+  "appliedUpdates": [],
+  "suggestedGuidanceUpdates": [
+    {
+      "target": "feature-worker skill",
+      "suggestion": "Require at least one real end-to-end verification of websocket lifecycle events in the operator UI for realtime screen-management features, rather than relying solely on unit tests that inject synthetic events.",
+      "evidence": "Both multi-screen feature reviews flagged verification gaps: control-panel tests injected display lifecycle events directly while server fanout behavior was not validated end-to-end, allowing a control-topic routing defect to pass implementation review.",
+      "isSystemic": true
+    }
+  ],
+  "rejectedObservations": [
+    {
+      "observation": "Manual-verification gap in feature-worker runs for this milestone.",
+      "reason": "duplicate"
+    }
+  ],
+  "previousRound": null
+}
