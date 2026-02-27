@@ -1,5 +1,6 @@
 export type BackgroundType = "solid" | "gradient" | "image";
 export type TextAlign = "left" | "center" | "right";
+export type ConnectionType = "display" | "control";
 
 export interface BackgroundGradient {
   type: "linear" | "radial";
@@ -60,3 +61,50 @@ export interface Plugin {
   initialize(context: PluginContext): Promise<void> | void;
   destroy(): Promise<void> | void;
 }
+
+export interface SyncMessage<TType extends string = string, TPayload = unknown> {
+  type: TType;
+  payload: TPayload;
+}
+
+export type SyncMessageType =
+  | "slide:update"
+  | "slide:transition"
+  | "live:state"
+  | "display:connect"
+  | "display:disconnect";
+
+export interface LiveStatePayload {
+  state: "idle" | "live";
+  slide: unknown | null;
+  blanked: boolean;
+}
+
+export interface DisplayConnectPayload {
+  clientId: string;
+  connectionType: ConnectionType;
+  reconnected: boolean;
+}
+
+export interface DisplayDisconnectPayload {
+  clientId: string;
+  connectionType: ConnectionType;
+}
+
+export interface SlideTransitionPayload {
+  room?: ConnectionType;
+  data: unknown;
+}
+
+export interface SyncPayloadByType {
+  "slide:update": unknown;
+  "slide:transition": SlideTransitionPayload | unknown;
+  "live:state": LiveStatePayload;
+  "display:connect": DisplayConnectPayload;
+  "display:disconnect": DisplayDisconnectPayload;
+}
+
+export type SyncTypedMessage<TType extends SyncMessageType = SyncMessageType> = SyncMessage<
+  TType,
+  SyncPayloadByType[TType]
+>;

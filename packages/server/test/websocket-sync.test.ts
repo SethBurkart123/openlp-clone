@@ -1,0 +1,303 @@
+import { describe, expect, test } from "bun:test";
+import { websocket } from "hono/bun";
+import type { ConnectionType, SyncMessage } from "@worship-presenter/core";
+import { createApp } from "../src/app";
+import {
+  WebSocketSyncEngine,
+  type SyncSocket,
+  type TrackedConnection
+} from "../src/websocket/sync-engine";
+
+interface RawSocketMock {
+  readonly subscribedTopics: Set<string>;
+  subscribe(topic: string): void;
+  unsubscribe(topic: string): void;
+}
+
+class MockSocket implements SyncSocket {
+  public readonly messages: string[] = [];
+  public readonly raw: RawSocketMock;
+
+  public constructor() {
+    const topics = new Set<string>();
+
+    this.raw = {
+      subscribedTopics: topics,
+      subscribe: (topic: string) => {
+        topics.add(topic);
+      },
+      unsubscribe: (topic: string) => {
+        topics.delete(topic);
+      }
+    };
+  }
+
+  public send(data: string | ArrayBuffer | Uint8Array): void {
+    if (typeof data === "string") {
+      this.messages.push(data);
+      return;
+    }
+
+    const buffer = data instanceof Uint8Array ? data : new Uint8Array(data);
+    this.messages.push(new TextDecoder().decode(buffer));
+  }
+
+  public close(): void {
+    // no-op for unit tests
+  }
+}
+
+const parseMessages = (socket: MockSocket): SyncMessage[] => {
+  return socket.messages.map((message) => JSON.parse(message) as SyncMessage);
+};
+
+const findMessage = <T extends SyncMessage["type"]>(
+  socket: MockSocket,
+  type: T
+): SyncMessage<T> | undefined => {
+  const messages = parseMessages(socket);
+  return messages.find((message) => message.type === type) as SyncMessage<T> | undefined;
+};
+
+const waitForSocketMessage = <T extends SyncMessage["type"]>(
+  ws: WebSocket,
+  type: T,
+  timeoutMs = 1_500
+): Promise<SyncMessage<T>> => {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      ws.removeEventListener("message", onMessage);
+      reject(new Error(`Timed out waiting for ${type}`));
+    }, timeoutMs);
+
+    const onMessage = (event: MessageEvent<string>) => {
+      try {
+        const message = JSON.parse(event.data) as SyncMessage;
+
+        if (message.type !== type) {
+          return;
+        }
+
+        clearTimeout(timeout);
+        ws.removeEventListener("message", onMessage);
+        resolve(message as SyncMessage<T>);
+      } catch {
+        // Ignore non-JSON frames
+      }
+    };
+
+    ws.addEventListener("message", onMessage);
+  });
+};
+
+const getSingleConnection = (engine: WebSocketSyncEngine): TrackedConnection => {
+  const connections = engine.getConnections();
+  expect(connections).toHaveLength(1);
+
+  return connections[0]!;
+};
+
+describe("WebSocket sync engine", () => {
+  test("assigns unique clientId and tracks display connection type", () => {
+    const engine = new WebSocketSyncEngine();
+    const displaySocket = new MockSocket();
+
+    engine.handleOpen(displaySocket, { connectionType: "display" });
+
+    const connection = getSingleConnection(engine);
+    expect(connection.connectionType).toBe("display");
+    expect(connection.clientId.length).toBeGreaterThan(0);
+    expect(displaySocket.raw.subscribedTopics.has("display")).toBe(true);
+
+    const connectMessage = findMessage(displaySocket, "display:connect");
+    expect(connectMessage).toBeDefined();
+    expect(connectMessage?.payload).toMatchObject({
+      connectionType: "display",
+      reconnected: false
+    });
+  });
+
+  test("sends deterministic idle state on initial connect with no live content", () => {
+    const engine = new WebSocketSyncEngine();
+    const displaySocket = new MockSocket();
+
+    engine.handleOpen(displaySocket, { connectionType: "display" });
+
+    const liveStateMessage = findMessage(displaySocket, "live:state");
+    expect(liveStateMessage).toBeDefined();
+    expect(liveStateMessage?.payload).toEqual({
+      state: "idle",
+      slide: null,
+      blanked: false
+    });
+  });
+
+  test("routes slide updates to all clients in the same room", () => {
+    const engine = new WebSocketSyncEngine();
+    const sender = new MockSocket();
+    const receiver = new MockSocket();
+
+    engine.handleOpen(sender, { connectionType: "display" });
+    engine.handleOpen(receiver, { connectionType: "display" });
+
+    sender.messages.length = 0;
+    receiver.messages.length = 0;
+
+    engine.handleMessage(
+      sender,
+      JSON.stringify({
+        type: "slide:update",
+        payload: {
+          slideId: "slide-1",
+          text: "Amazing Grace"
+        }
+      } satisfies SyncMessage<"slide:update">)
+    );
+
+    const receiverUpdate = findMessage(receiver, "slide:update");
+    expect(receiverUpdate).toBeDefined();
+    expect(receiverUpdate?.payload).toEqual({
+      slideId: "slide-1",
+      text: "Amazing Grace"
+    });
+  });
+
+  test("supports room-based pub/sub between display and control topics", () => {
+    const engine = new WebSocketSyncEngine();
+    const displaySocket = new MockSocket();
+    const controlSocket = new MockSocket();
+
+    engine.handleOpen(displaySocket, { connectionType: "display" });
+    engine.handleOpen(controlSocket, { connectionType: "control" });
+
+    displaySocket.messages.length = 0;
+    controlSocket.messages.length = 0;
+
+    engine.handleMessage(
+      controlSocket,
+      JSON.stringify({
+        type: "slide:transition",
+        payload: {
+          room: "display" satisfies ConnectionType,
+          data: { transition: "fade" }
+        }
+      } satisfies SyncMessage<"slide:transition">)
+    );
+
+    const displayTransition = findMessage(displaySocket, "slide:transition");
+    const controlTransition = findMessage(controlSocket, "slide:transition");
+
+    expect(displayTransition?.payload).toEqual({ transition: "fade" });
+    expect(controlTransition).toBeUndefined();
+  });
+
+  test("hydrates late-joining displays with current live state immediately", () => {
+    const engine = new WebSocketSyncEngine();
+    const existingDisplay = new MockSocket();
+
+    engine.handleOpen(existingDisplay, { connectionType: "display" });
+
+    existingDisplay.messages.length = 0;
+
+    engine.handleMessage(
+      existingDisplay,
+      JSON.stringify({
+        type: "live:state",
+        payload: {
+          state: "live",
+          slide: {
+            id: "slide-3",
+            title: "Bridge"
+          },
+          blanked: false
+        }
+      } satisfies SyncMessage<"live:state">)
+    );
+
+    const lateJoiner = new MockSocket();
+    engine.handleOpen(lateJoiner, { connectionType: "display" });
+
+    const hydratedState = findMessage(lateJoiner, "live:state");
+    expect(hydratedState?.payload).toEqual({
+      state: "live",
+      slide: {
+        id: "slide-3",
+        title: "Bridge"
+      },
+      blanked: false
+    });
+  });
+
+  test("removes disconnected clients from connection tracking", () => {
+    const engine = new WebSocketSyncEngine();
+    const displaySocket = new MockSocket();
+
+    engine.handleOpen(displaySocket, { connectionType: "display" });
+    expect(engine.getConnections()).toHaveLength(1);
+
+    engine.handleClose(displaySocket);
+
+    expect(engine.getConnections()).toHaveLength(0);
+    expect(displaySocket.raw.subscribedTopics.has("display")).toBe(false);
+  });
+
+  test("detects reconnection when client reconnects with prior clientId", () => {
+    const engine = new WebSocketSyncEngine();
+    const firstSocket = new MockSocket();
+
+    engine.handleOpen(firstSocket, {
+      connectionType: "display",
+      requestedClientId: "display-123"
+    });
+
+    engine.handleClose(firstSocket);
+
+    const secondSocket = new MockSocket();
+
+    engine.handleOpen(secondSocket, {
+      connectionType: "display",
+      requestedClientId: "display-123"
+    });
+
+    const reconnectMessage = findMessage(secondSocket, "display:connect");
+
+    expect(reconnectMessage?.payload).toMatchObject({
+      clientId: "display-123",
+      reconnected: true
+    });
+  });
+
+  test("uses typed JSON message envelope for all emitted messages", () => {
+    const engine = new WebSocketSyncEngine();
+    const displaySocket = new MockSocket();
+
+    engine.handleOpen(displaySocket, { connectionType: "display" });
+
+    for (const message of parseMessages(displaySocket)) {
+      expect(typeof message.type).toBe("string");
+      expect(Object.hasOwn(message, "payload")).toBe(true);
+    }
+  });
+
+  test("/ws route accepts WebSocket connections", async () => {
+    const { app } = createApp();
+
+    const server = Bun.serve({
+      port: 0,
+      fetch: app.fetch,
+      websocket
+    });
+
+    const client = new WebSocket(`ws://localhost:${server.port}/ws`);
+
+    try {
+      const connectMessage = await waitForSocketMessage(client, "display:connect");
+      expect(connectMessage.payload).toMatchObject({
+        connectionType: "display"
+      });
+    } finally {
+      client.close();
+      server.stop(true);
+    }
+  });
+});
