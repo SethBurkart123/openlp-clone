@@ -57,6 +57,7 @@ class MockWebSocket {
 describe("control-panel shell page", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   let customSlideSets: Array<{ id: string; title: string; slideCount: number; createdAt: string; updatedAt: string }>;
+  let themesList: Array<{ id: string; name: string }>;
   let preserveCustomSlideSetOnDelete = false;
   let failCustomSlidesRefreshAfterDelete = false;
   let customSlidesListRequestCount = 0;
@@ -65,6 +66,7 @@ describe("control-panel shell page", () => {
     MockWebSocket.instances = [];
 
     customSlideSets = [];
+    themesList = [{ id: "1", name: "Default Theme" }];
     preserveCustomSlideSetOnDelete = false;
     failCustomSlidesRefreshAfterDelete = false;
     customSlidesListRequestCount = 0;
@@ -144,7 +146,7 @@ describe("control-panel shell page", () => {
       if (url.endsWith("/api/themes") && method === "GET") {
         return new Response(
           JSON.stringify({
-            themes: [{ id: "1", name: "Default Theme" }]
+            themes: themesList
           }),
           {
             status: 200,
@@ -152,6 +154,83 @@ describe("control-panel shell page", () => {
           }
         );
       }
+
+      if (url.endsWith("/api/themes") && method === "POST") {
+        themesList = [...themesList, { id: "2", name: "New Theme" }];
+
+        return new Response(
+          JSON.stringify({
+            id: "2",
+            name: "New Theme",
+            backgroundType: "solid",
+            backgroundColor: "#111111",
+            fontFamily: "Inter",
+            fontSize: 48,
+            fontColor: "#ffffff",
+            textAlign: "center",
+            isDefault: false
+          }),
+          {
+            status: 201,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
+      if (url.includes("/api/themes/") && method === "GET") {
+        const id = url.split("/").at(-1) ?? "1";
+
+        return new Response(
+          JSON.stringify({
+            id,
+            name: id === "1" ? "Default Theme" : "Theme",
+            backgroundType: "solid",
+            backgroundColor: "#000000",
+            fontFamily: "Inter",
+            fontSize: 48,
+            fontColor: "#ffffff",
+            textAlign: "center",
+            isDefault: id === "1"
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
+      if (url.includes("/api/themes/") && method === "PUT") {
+        const id = url.split("/").at(-1) ?? "1";
+
+        return new Response(
+          JSON.stringify({
+            id,
+            name: "Updated Theme",
+            backgroundType: "solid",
+            backgroundColor: "#222222",
+            fontFamily: "Inter",
+            fontSize: 48,
+            fontColor: "#ffffff",
+            textAlign: "center",
+            isDefault: false
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
+      if (url.includes("/api/themes/") && method === "DELETE") {
+        const id = url.split("/").at(-1) ?? "";
+        themesList = themesList.filter((theme) => theme.id !== id);
+
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+
 
       if (url.endsWith("/api/services/1") && method === "GET") {
         return new Response(
@@ -342,5 +421,57 @@ describe("control-panel shell page", () => {
     });
 
     expect(screen.queryByText("Call to Worship")).not.toBeInTheDocument();
+  });
+
+  test("opens theme manager and creates a theme from settings", async () => {
+    render(Page);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Theme Manager" })).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "New Theme" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Create Theme" })).toBeInTheDocument();
+    });
+
+    await fireEvent.input(screen.getByLabelText("Theme name"), {
+      target: { value: "Evening Theme" }
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Create Theme" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/themes",
+        expect.objectContaining({
+          method: "POST"
+        })
+      );
+    });
+  });
+
+  test("deletes a theme with confirmation from theme manager", async () => {
+    render(Page);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Default Theme")).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/themes/1",
+        expect.objectContaining({
+          method: "DELETE"
+        })
+      );
+    });
   });
 });

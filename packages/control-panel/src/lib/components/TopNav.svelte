@@ -4,11 +4,13 @@
   interface Props {
     appName?: string;
     connectionStatus: ControlConnectionStatus;
+    onOpenSettings?: () => void;
   }
 
   let {
     appName = "Worship Presenter",
-    connectionStatus
+    connectionStatus,
+    onOpenSettings
   }: Props = $props();
 
   const connectionStatusLabel = $derived.by(() => {
@@ -40,7 +42,7 @@
 
   <div class="actions">
     <span class={`status-pill ${statusClass}`}>{connectionStatusLabel}</span>
-    <button type="button" class="settings-button" aria-label="Open settings">
+    <button type="button" class="settings-button" aria-label="Open settings" onclick={() => onOpenSettings?.()}>
       Settings
     </button>
   </div>

@@ -5,6 +5,8 @@
   import PreviewPane from "$lib/components/PreviewPane.svelte";
   import LiveControls from "$lib/components/LiveControls.svelte";
   import CustomSlidesEditor from "$lib/components/CustomSlidesEditor.svelte";
+  import ThemeManager, { type ThemeManagerState } from "$lib/components/ThemeManager.svelte";
+  import type { ThemeEditorPayload } from "$lib/components/ThemeEditor.svelte";
   import type {
     AddToServiceInput,
     ControlConnectionStatus,
@@ -14,6 +16,7 @@
     ServiceItemSummary,
     ServiceSummary,
     ServiceWithItems,
+    ThemeDetail,
     ThemeSummary
   } from "$lib/types";
 
@@ -52,6 +55,14 @@
 
   let themes = $state<ThemeSummary[]>([]);
   let themeUpdatingItemId = $state<string | null>(null);
+  let themeManagerOpen = $state(false);
+  let themeManagerLoading = $state(false);
+  let themeManagerSaving = $state(false);
+  let themeManagerDeletingThemeId = $state<string | null>(null);
+  let themeManagerErrorMessage = $state<string | null>(null);
+  let themeEditorOpen = $state(false);
+  let themeEditorMode = $state<"create" | "edit">("create");
+  let editingTheme = $state<ThemeDetail | null>(null);
 
   let customSlidesEditorOpen = $state(false);
   let customSlidesEditorMode = $state<"create" | "edit">("create");
@@ -103,6 +114,19 @@
     return url.toString();
   });
   const isConnected = $derived.by(() => connectionStatus === "connected");
+
+  const themeManagerState = $derived.by(
+    (): ThemeManagerState => ({
+      themes,
+      loading: themeManagerLoading,
+      deletingThemeId: themeManagerDeletingThemeId,
+      saving: themeManagerSaving,
+      errorMessage: themeManagerErrorMessage,
+      editorOpen: themeEditorOpen,
+      editorMode: themeEditorMode,
+      editingTheme
+    })
+  );
 
   const resolveServiceItemTitle = (item: ServiceItemSummary): string => {
     if (item.pluginType === customSlidesPluginId) {
@@ -271,7 +295,124 @@
   };
 
 
-  const loadThemes = async () => {
+  const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
+    return typeof value === "object" && value !== null;
+  };
+
+  const parseThemeSummary = (value: unknown): ThemeSummary | null => {
+    if (!isObjectRecord(value)) {
+      return null;
+    }
+
+    const id =
+      typeof value.id === "string"
+        ? value.id.trim()
+        : typeof value.id === "number" && Number.isInteger(value.id) && value.id > 0
+          ? String(value.id)
+          : "";
+    const name = typeof value.name === "string" ? value.name.trim() : "";
+
+    if (id.length === 0 || name.length === 0) {
+      return null;
+    }
+
+    return {
+      id,
+      name
+    };
+  };
+
+  const parseThemeDetail = (value: unknown): ThemeDetail | null => {
+    if (!isObjectRecord(value)) {
+      return null;
+    }
+
+    const summary = parseThemeSummary(value);
+
+    if (!summary) {
+      return null;
+    }
+
+    const backgroundType = value.backgroundType;
+
+    if (backgroundType !== "solid" && backgroundType !== "gradient" && backgroundType !== "image") {
+      return null;
+    }
+
+    const fontFamily = typeof value.fontFamily === "string" ? value.fontFamily.trim() : "";
+    const fontColor = typeof value.fontColor === "string" ? value.fontColor.trim() : "";
+    const textAlign = value.textAlign;
+    const fontSize = typeof value.fontSize === "number" && Number.isFinite(value.fontSize) ? value.fontSize : null;
+
+    if (
+      fontFamily.length === 0 ||
+      fontColor.length === 0 ||
+      fontSize === null ||
+      (textAlign !== "left" && textAlign !== "center" && textAlign !== "right")
+    ) {
+      return null;
+    }
+
+    const detail: ThemeDetail = {
+      ...summary,
+      backgroundType,
+      fontFamily,
+      fontSize,
+      fontColor,
+      textAlign,
+      isDefault: value.isDefault === true
+    };
+
+    if (backgroundType === "solid") {
+      if (typeof value.backgroundColor !== "string" || value.backgroundColor.trim().length === 0) {
+        return null;
+      }
+
+      detail.backgroundColor = value.backgroundColor;
+      return detail;
+    }
+
+    if (backgroundType === "gradient") {
+      if (!isObjectRecord(value.backgroundGradient)) {
+        return null;
+      }
+
+      const gradientType = value.backgroundGradient.type;
+      const colors = value.backgroundGradient.colors;
+      const angleRaw = value.backgroundGradient.angle;
+
+      if ((gradientType !== "linear" && gradientType !== "radial") || !Array.isArray(colors)) {
+        return null;
+      }
+
+      const normalizedColors = colors
+        .map((color) => (typeof color === "string" ? color.trim() : ""))
+        .filter((color) => color.length > 0);
+
+      if (normalizedColors.length < 2 || normalizedColors.length !== colors.length) {
+        return null;
+      }
+
+      detail.backgroundGradient = {
+        type: gradientType,
+        colors: normalizedColors,
+        angle: typeof angleRaw === "number" && Number.isFinite(angleRaw) ? angleRaw : undefined
+      };
+
+      return detail;
+    }
+
+    if (typeof value.backgroundImage !== "string" || value.backgroundImage.trim().length === 0) {
+      return null;
+    }
+
+    detail.backgroundImage = value.backgroundImage.trim();
+    return detail;
+  };
+
+  const loadThemes = async (): Promise<boolean> => {
+    themeManagerLoading = true;
+
     try {
       const response = await fetch(themesEndpoint, {
         headers: {
@@ -283,21 +424,28 @@
         throw new Error(`Failed to load themes (${response.status})`);
       }
 
-      const payload = (await response.json()) as {
-        themes?: Array<{ id: string; name: string }>;
-      };
+      const payload = (await readJsonSafely(response)) as {
+        themes?: unknown[];
+      } | null;
 
-      themes = (payload.themes ?? []).map((theme) => ({
-        id: theme.id,
-        name: theme.name
-      }));
-    } catch {
+      themes = (payload?.themes ?? []).map((theme) => parseThemeSummary(theme)).filter((theme): theme is ThemeSummary => theme !== null);
+
+      if (themeManagerOpen) {
+        themeManagerErrorMessage = null;
+      }
+
+      return true;
+    } catch (error) {
       themes = [];
-    }
-  };
 
-  const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
-    return typeof value === "object" && value !== null;
+      if (themeManagerOpen) {
+        themeManagerErrorMessage = error instanceof Error ? error.message : "Could not load themes.";
+      }
+
+      return false;
+    } finally {
+      themeManagerLoading = false;
+    }
   };
 
   const readJsonSafely = async (inputResponse: Response): Promise<unknown | null> => {
@@ -415,6 +563,174 @@
     }
 
     return payload.error.trim();
+  };
+
+  const loadThemeDetailById = async (themeId: string): Promise<ThemeDetail | null> => {
+    try {
+      const response = await fetch(`${themesEndpoint}/${themeId}`, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to load theme (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const payload = await readJsonSafely(response);
+      const parsed = parseThemeDetail(payload);
+
+      if (!parsed) {
+        throw new Error("Theme payload was malformed.");
+      }
+
+      return parsed;
+    } catch (error) {
+      themeManagerErrorMessage = error instanceof Error ? error.message : "Could not load theme details.";
+      return null;
+    }
+  };
+
+  const closeThemeEditor = () => {
+    if (themeManagerSaving) {
+      return;
+    }
+
+    themeEditorOpen = false;
+    themeEditorMode = "create";
+    editingTheme = null;
+  };
+
+  const openThemeManager = () => {
+    themeManagerOpen = true;
+    themeManagerErrorMessage = null;
+    void loadThemes();
+  };
+
+  const closeThemeManager = () => {
+    if (themeManagerSaving || themeManagerLoading) {
+      return;
+    }
+
+    themeEditorOpen = false;
+    themeEditorMode = "create";
+    editingTheme = null;
+    themeManagerOpen = false;
+    themeManagerErrorMessage = null;
+  };
+
+  const openCreateThemeEditor = () => {
+    themeEditorMode = "create";
+    editingTheme = null;
+    themeEditorOpen = true;
+    themeManagerErrorMessage = null;
+  };
+
+  const openEditThemeEditor = async (themeId: string) => {
+    if (themeManagerSaving) {
+      return;
+    }
+
+    themeManagerErrorMessage = null;
+    const detail = await loadThemeDetailById(themeId);
+
+    if (!detail) {
+      return;
+    }
+
+    editingTheme = detail;
+    themeEditorMode = "edit";
+    themeEditorOpen = true;
+  };
+
+  const saveThemeFromEditor = async (payload: ThemeEditorPayload) => {
+    if (themeManagerSaving) {
+      return;
+    }
+
+    themeManagerSaving = true;
+    themeManagerErrorMessage = null;
+
+    try {
+      const editingThemeId = themeEditorMode === "edit" ? editingTheme?.id ?? null : null;
+      const isEditing = editingThemeId !== null;
+      const endpoint = isEditing ? `${themesEndpoint}/${editingThemeId}` : themesEndpoint;
+      const method = isEditing ? "PUT" : "POST";
+
+      const response = await fetch(endpoint, {
+        method,
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to save theme (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      closeThemeEditor();
+      await loadThemes();
+
+      if (currentService) {
+        await loadService(currentService.id);
+      }
+
+      serviceMessage = isEditing ? "Theme updated." : "Theme created.";
+    } catch (error) {
+      themeManagerErrorMessage = error instanceof Error ? error.message : "Could not save theme.";
+    } finally {
+      themeManagerSaving = false;
+    }
+  };
+
+  const deleteTheme = async (themeId: string) => {
+    if (themeManagerSaving) {
+      return;
+    }
+
+    const existing = themes.find((theme) => theme.id === themeId);
+    const label = existing?.name ?? "this theme";
+
+    if (!window.confirm(`Delete \"${label}\"? This cannot be undone.`)) {
+      return;
+    }
+
+    themeManagerDeletingThemeId = themeId;
+    themeManagerErrorMessage = null;
+
+    try {
+      const response = await fetch(`${themesEndpoint}/${themeId}`, {
+        method: "DELETE",
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to delete theme (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      if (themeEditorOpen && editingTheme?.id === themeId) {
+        closeThemeEditor();
+      }
+
+      await loadThemes();
+
+      if (currentService) {
+        await loadService(currentService.id);
+      }
+
+      serviceMessage = `Deleted ${label}.`;
+    } catch (error) {
+      themeManagerErrorMessage = error instanceof Error ? error.message : "Could not delete theme.";
+    } finally {
+      themeManagerDeletingThemeId = null;
+    }
   };
 
   const fetchLatestServiceSummary = async (): Promise<ServiceSummary | null> => {
@@ -1126,8 +1442,9 @@
     };
   };
 
+
   $effect(() => {
-    if (customSlidesEditorOpen) {
+    if (customSlidesEditorOpen || themeManagerOpen) {
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -1232,7 +1549,40 @@
 </svelte:head>
 
 <div class="shell">
-  <TopNav connectionStatus={connectionStatus} />
+  <TopNav connectionStatus={connectionStatus} onOpenSettings={openThemeManager} />
+
+  {#if themeManagerOpen}
+    <div
+      class="theme-manager-overlay"
+      role="presentation"
+      tabindex="-1"
+      onkeydown={(event) => {
+        if (event.key === "Escape") {
+          closeThemeManager();
+        }
+      }}
+      onclick={(event) => {
+        if (event.currentTarget === event.target) {
+          closeThemeManager();
+        }
+      }}
+    >
+      <div class="theme-manager-dialog" role="dialog" aria-modal="true" aria-label="Theme manager dialog">
+        <ThemeManager
+          state={themeManagerState}
+          onClose={closeThemeManager}
+          onRefresh={() => {
+            void loadThemes();
+          }}
+          onOpenCreate={openCreateThemeEditor}
+          onOpenEdit={openEditThemeEditor}
+          onDelete={deleteTheme}
+          onCloseEditor={closeThemeEditor}
+          onSaveTheme={saveThemeFromEditor}
+        />
+      </div>
+    </div>
+  {/if}
 
   {#if customSlidesEditorOpen}
     <div class="editor-overlay" role="presentation">
@@ -1343,6 +1693,7 @@
     background: linear-gradient(180deg, #020617 0%, #0b1022 100%);
   }
 
+  .theme-manager-overlay,
   .editor-overlay {
     position: fixed;
     inset: 0;
@@ -1350,6 +1701,19 @@
     display: grid;
     place-items: center;
     padding: 1rem;
+  }
+
+  .theme-manager-overlay {
+    z-index: 30;
+  }
+
+  .theme-manager-dialog {
+    width: min(980px, 100%);
+    max-height: 92vh;
+    overflow: auto;
+  }
+
+  .editor-overlay {
     z-index: 20;
   }
 
