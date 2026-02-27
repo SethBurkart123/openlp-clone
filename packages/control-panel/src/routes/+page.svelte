@@ -77,8 +77,31 @@
   let websocket: WebSocket | null = null;
   let reconnectTimer = $state<ReturnType<typeof setTimeout> | null>(null);
 
+  const getOrCreateControlClientId = (): string => {
+    const storageKey = "worship-presenter.control-client-id";
+
+    try {
+      const existing = localStorage.getItem(storageKey);
+
+      if (existing && existing.trim().length > 0) {
+        return existing.trim();
+      }
+
+      const created = `control-${crypto.randomUUID()}`;
+      localStorage.setItem(storageKey, created);
+      return created;
+    } catch {
+      return `control-${crypto.randomUUID()}`;
+    }
+  };
+
   const wsProtocol = $derived.by(() => (location.protocol === "https:" ? "wss:" : "ws:"));
-  const wsUrl = $derived.by(() => `${wsProtocol}//${location.host}/ws`);
+  const wsUrl = $derived.by(() => {
+    const url = new URL(`${wsProtocol}//${location.host}/ws`);
+    url.searchParams.set("type", "control");
+    url.searchParams.set("clientId", getOrCreateControlClientId());
+    return url.toString();
+  });
   const isConnected = $derived.by(() => connectionStatus === "connected");
 
   const resolveServiceItemTitle = (item: ServiceItemSummary): string => {

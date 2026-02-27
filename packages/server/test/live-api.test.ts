@@ -3,11 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Hono } from "hono";
+import type { Plugin } from "@worship-presenter/core";
 import { createApp } from "../src/app";
 import { closeDatabaseConnection } from "../src/db/client";
 import { initializeDatabase } from "../src/db/migrate";
+import { PluginManager } from "../src/plugin-manager";
 import { createServiceStore } from "../src/services/store";
-import { createThemeStore } from "../src/themes/store";
+import { createThemeStore, createThemeEngine } from "../src/themes/store";
 import { createCustomSlidesStore } from "../src/plugins/custom-slides-store";
 
 interface TestArtifact {
@@ -33,10 +35,38 @@ const createLiveApiApp = async () => {
     slides: [{ text: "One" }, { text: "Two" }, { text: "Three" }]
   });
 
+  const pluginManager = new PluginManager({
+    db: connection.db,
+    themeEngine: createThemeEngine(themeStore)
+  });
+
+  const resolverPlugin: Plugin = {
+    name: "test-live-resolver-plugin",
+    version: "1.0.0",
+    initialize(context) {
+      context.registerSlideResolver("songs", () => {
+        return [
+          { id: "songs:1:0", title: "Song 1", text: "Song verse 1" },
+          { id: "songs:1:1", title: "Song 1", text: "Song verse 2" }
+        ];
+      });
+
+      context.registerSlideResolver("media", () => {
+        return [{ id: "media:0", title: "Media", text: "Media Slide" }];
+      });
+    },
+    destroy() {
+      // no-op
+    }
+  };
+
+  await pluginManager.registerPlugin(resolverPlugin);
+
   const { app } = createApp({
     themeStore,
     serviceStore,
-    customSlidesStore
+    customSlidesStore,
+    pluginManager
   });
 
   artifacts.push({

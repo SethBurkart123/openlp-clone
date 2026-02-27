@@ -21,19 +21,27 @@ const isConnectionType = (value: string | undefined): value is ConnectionType =>
   return value === "display" || value === "control";
 };
 
-const getConnectionType = (typeValue: string | undefined): ConnectionType => {
-  return isConnectionType(typeValue) ? typeValue : "display";
+const getConnectionType = (typeValue: string | null | undefined): ConnectionType => {
+  return typeValue && isConnectionType(typeValue) ? typeValue : "display";
 };
 
-const extractClientId = (value: string | undefined): string | undefined => {
+const extractClientId = (value: string | null | undefined): string | undefined => {
   const trimmed = value?.trim();
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
+};
+
+const parseConnectionMeta = (url: URL): { connectionType: ConnectionType; requestedClientId?: string } => {
+  const connectionType = getConnectionType(url.searchParams.get("type"));
+  const requestedClientId = extractClientId(url.searchParams.get("clientId"));
+
+  return requestedClientId ? { connectionType, requestedClientId } : { connectionType };
 };
 
 interface PluginRegistry {
   hasPlugin(pluginName: string): boolean;
   loadPlugins(plugins: Plugin[]): Promise<void>;
   getPlugins: PluginManager["getPlugins"];
+  resolveSlides: PluginManager["resolveSlides"];
 }
 
 export interface CreateAppOptions {
@@ -76,6 +84,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
     createLiveEngine({
       serviceStore,
       themeStore,
+      pluginManager,
       customSlidesStore,
       syncEngine
     });
@@ -103,20 +112,11 @@ export const createApp = (options: CreateAppOptions = {}) => {
   app.get(
     "/ws",
     upgradeWebSocket((c) => {
-      const connectionType = getConnectionType(c.req.header("x-connection-type"));
-      const requestedClientId = extractClientId(c.req.header("x-client-id"));
+      const url = new URL(c.req.url);
+      const connectionMeta = parseConnectionMeta(url);
 
       return {
         onOpen(_event, ws) {
-          const connectionMeta = requestedClientId
-            ? {
-                connectionType,
-                requestedClientId
-              }
-            : {
-                connectionType
-              };
-
           syncEngine.handleOpen(ws, connectionMeta);
         },
         onMessage(event, ws) {

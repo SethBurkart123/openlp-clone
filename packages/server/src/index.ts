@@ -11,14 +11,16 @@ const databaseConnection = initializeDatabase();
 const themeStore = createThemeStore(databaseConnection.db);
 await themeStore.ensureDefaultTheme();
 
+const pluginManager = new PluginManager({
+  db: databaseConnection.db,
+  themeEngine: createThemeEngine(themeStore)
+});
+
 const { app, loadDefaultPlugins } = createApp({
   themeStore,
   serviceStore: createServiceStore(databaseConnection.db),
   customSlidesStore: createCustomSlidesStore(databaseConnection.db),
-  pluginManager: new PluginManager({
-    db: databaseConnection.db,
-    themeEngine: createThemeEngine(themeStore)
-  })
+  pluginManager
 });
 
 await loadDefaultPlugins();

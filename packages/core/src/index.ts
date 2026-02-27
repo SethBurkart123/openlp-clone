@@ -185,6 +185,23 @@ export interface SlideType {
 
 export type SlideRenderer = (slide: Slide, theme: ThemeDefinition) => string | Promise<string>;
 
+export interface SlideResolverRequest {
+  serviceId: string;
+  serviceItemId: string;
+  pluginType: string;
+  contentId: string;
+  themeId?: string | null;
+}
+
+export interface ResolvedSlide {
+  id?: string;
+  title?: string;
+  text?: string;
+  content?: unknown;
+}
+
+export type SlideResolver = (request: SlideResolverRequest) => ResolvedSlide[] | Promise<ResolvedSlide[]>;
+
 export interface PluginEditorInfo {
   id: string;
   label: string;
@@ -197,6 +214,7 @@ export interface ThemeEngine {
 
 export interface PluginContext {
   registerSlideType(type: SlideType, renderer: SlideRenderer): void;
+  registerSlideResolver(typeId: string, resolver: SlideResolver): void;
   registerEditor(typeId: string, editor: PluginEditorInfo): void;
   getDB<T = unknown>(): T;
   getThemeEngine(): ThemeEngine;

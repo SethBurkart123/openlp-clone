@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { createInMemoryServiceStore } from "../src/services/store";
-import { createInMemoryThemeStore } from "../src/themes/store";
+import { createInMemoryThemeStore, createThemeEngine } from "../src/themes/store";
 import { createInMemoryCustomSlidesStore } from "../src/plugins/custom-slides-store";
 import { WebSocketSyncEngine, type SyncSocket } from "../src/websocket/sync-engine";
 import { LiveEngine } from "../src/live/live-engine";
+import { PluginManager } from "../src/plugin-manager";
+import type { Plugin } from "@worship-presenter/core";
 
 class MockSocket implements SyncSocket {
   public readonly messages: string[] = [];
@@ -67,9 +69,44 @@ describe("custom slides live integration", () => {
     const displaySocket = new MockSocket();
     syncEngine.handleOpen(displaySocket, { connectionType: "display" });
 
+    const pluginManager = new PluginManager({
+      db: {},
+      themeEngine: createThemeEngine(themeStore)
+    });
+
+    const resolverPlugin: Plugin = {
+      name: "custom-slides-resolver",
+      version: "1.0.0",
+      initialize(context) {
+        context.registerSlideResolver("custom-slides", async () => {
+          const set = await customSlidesStore.getSlideSetById(createdSet.id);
+
+          if (!set) {
+            return [];
+          }
+
+          return set.slides.map((slide, index) => ({
+            id: `${set.id}:${index}`,
+            title: set.title,
+            text: slide.text,
+            content: {
+              title: set.title,
+              text: slide.text
+            }
+          }));
+        });
+      },
+      destroy() {
+        // no-op
+      }
+    };
+
+    await pluginManager.registerPlugin(resolverPlugin);
+
     const liveEngine = new LiveEngine({
       serviceStore,
       themeStore,
+      pluginManager,
       customSlidesStore,
       syncEngine
     });

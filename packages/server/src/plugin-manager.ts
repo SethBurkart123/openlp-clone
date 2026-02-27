@@ -2,7 +2,10 @@ import type {
   Plugin,
   PluginContext,
   PluginEditorInfo,
+  ResolvedSlide,
   SlideRenderer,
+  SlideResolver,
+  SlideResolverRequest,
   SlideType,
   ThemeEngine
 } from "@worship-presenter/core";
@@ -10,6 +13,12 @@ import type {
 export interface RegisteredSlideType {
   type: SlideType;
   renderer: SlideRenderer;
+  pluginName: string;
+}
+
+export interface RegisteredSlideResolver {
+  typeId: string;
+  resolver: SlideResolver;
   pluginName: string;
 }
 
@@ -21,6 +30,7 @@ export interface RegisteredEditor {
 
 interface PluginResources {
   slideTypeIds: Set<string>;
+  slideResolverTypeIds: Set<string>;
   editorTypeIds: Set<string>;
 }
 
@@ -35,6 +45,7 @@ export class PluginManager<DB = unknown> {
 
   private readonly plugins = new Map<string, Plugin>();
   private readonly slideTypes = new Map<string, RegisteredSlideType>();
+  private readonly slideResolvers = new Map<string, RegisteredSlideResolver>();
   private readonly editors = new Map<string, RegisteredEditor>();
   private readonly resourcesByPlugin = new Map<string, PluginResources>();
 
@@ -56,12 +67,16 @@ export class PluginManager<DB = unknown> {
 
     const resources: PluginResources = {
       slideTypeIds: new Set<string>(),
+      slideResolverTypeIds: new Set<string>(),
       editorTypeIds: new Set<string>()
     };
 
     const context: PluginContext = {
       registerSlideType: (type, renderer) => {
         this.registerSlideType(plugin.name, type, renderer, resources);
+      },
+      registerSlideResolver: (typeId, resolver) => {
+        this.registerSlideResolver(plugin.name, typeId, resolver, resources);
       },
       registerEditor: (typeId, editor) => {
         this.registerEditor(plugin.name, typeId, editor, resources);
@@ -125,6 +140,30 @@ export class PluginManager<DB = unknown> {
     return [...this.slideTypes.values()];
   }
 
+  public getSlideResolver(typeId: string): RegisteredSlideResolver | undefined {
+    return this.slideResolvers.get(typeId);
+  }
+
+  public getSlideResolvers(): RegisteredSlideResolver[] {
+    return [...this.slideResolvers.values()];
+  }
+
+  public async resolveSlides(request: SlideResolverRequest): Promise<ResolvedSlide[] | null> {
+    const registered = this.slideResolvers.get(request.pluginType);
+
+    if (!registered) {
+      return null;
+    }
+
+    const resolved = await registered.resolver(request);
+
+    if (!Array.isArray(resolved)) {
+      return [];
+    }
+
+    return resolved;
+  }
+
   public getEditor(typeId: string): RegisteredEditor | undefined {
     return this.editors.get(typeId);
   }
@@ -150,6 +189,25 @@ export class PluginManager<DB = unknown> {
     });
 
     resources.slideTypeIds.add(type.id);
+  }
+
+  private registerSlideResolver(
+    pluginName: string,
+    typeId: string,
+    resolver: SlideResolver,
+    resources: PluginResources
+  ): void {
+    if (this.slideResolvers.has(typeId)) {
+      throw new Error(`Slide resolver for type "${typeId}" is already registered`);
+    }
+
+    this.slideResolvers.set(typeId, {
+      typeId,
+      resolver,
+      pluginName
+    });
+
+    resources.slideResolverTypeIds.add(typeId);
   }
 
   private registerEditor(
@@ -182,6 +240,10 @@ export class PluginManager<DB = unknown> {
       this.slideTypes.delete(typeId);
     }
 
+    for (const typeId of resources.slideResolverTypeIds) {
+      this.slideResolvers.delete(typeId);
+    }
+
     for (const typeId of resources.editorTypeIds) {
       this.editors.delete(typeId);
     }
@@ -190,6 +252,10 @@ export class PluginManager<DB = unknown> {
   private rollbackResources(resources: PluginResources): void {
     for (const typeId of resources.slideTypeIds) {
       this.slideTypes.delete(typeId);
+    }
+
+    for (const typeId of resources.slideResolverTypeIds) {
+      this.slideResolvers.delete(typeId);
     }
 
     for (const typeId of resources.editorTypeIds) {

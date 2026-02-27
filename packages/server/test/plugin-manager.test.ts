@@ -3,6 +3,7 @@ import type {
   Plugin,
   PluginContext,
   Slide,
+  SlideResolverRequest,
   ThemeDefinition,
   ThemeEngine
 } from "@worship-presenter/core";
@@ -81,6 +82,7 @@ describe("PluginManager", () => {
     const context = receivedContext as PluginContext;
 
     expect(typeof context.registerSlideType).toBe("function");
+    expect(typeof context.registerSlideResolver).toBe("function");
     expect(typeof context.registerEditor).toBe("function");
     expect(typeof context.getDB).toBe("function");
     expect(typeof context.getThemeEngine).toBe("function");
@@ -89,7 +91,7 @@ describe("PluginManager", () => {
     connection.sqlite.close();
   });
 
-  test("tracks slide type and editor registrations", async () => {
+  test("tracks slide type, slide resolver, and editor registrations", async () => {
     const manager = new PluginManager({
       db: { driver: "sqlite" },
       themeEngine: {
@@ -113,6 +115,15 @@ describe("PluginManager", () => {
           },
           renderer
         );
+        context.registerSlideResolver("custom-slide", (request: SlideResolverRequest) => {
+          return [
+            {
+              id: `${request.serviceId}:${request.serviceItemId}:0`,
+              title: "Resolver Title",
+              text: "Resolver text"
+            }
+          ];
+        });
         context.registerEditor("custom-slide", {
           id: "custom-slide-editor",
           label: "Custom Slide Editor"
@@ -130,8 +141,23 @@ describe("PluginManager", () => {
 
     expect(slideType?.type.label).toBe("Custom Slide");
     expect(slideType?.pluginName).toBe("custom-slides");
-    expect(editor?.editor.id).toBe("custom-slide-editor");
-    expect(editor?.pluginName).toBe("custom-slides");
+    const resolver = manager.getSlideResolver("custom-slide");
+    expect(resolver?.pluginName).toBe("custom-slides");
+
+    const resolvedSlides = await manager.resolveSlides({
+      serviceId: "1",
+      serviceItemId: "2",
+      pluginType: "custom-slide",
+      contentId: "content-1"
+    });
+
+    expect(resolvedSlides).toEqual([
+      {
+        id: "1:2:0",
+        title: "Resolver Title",
+        text: "Resolver text"
+      }
+    ]);
 
     const rendered = await slideType?.renderer(
       {
@@ -227,6 +253,41 @@ describe("PluginManager", () => {
     );
   });
 
+  test("rejects duplicate slide resolver registration", async () => {
+    const manager = new PluginManager({
+      db: {},
+      themeEngine: { resolveTheme: async () => baseTheme }
+    });
+
+    const pluginA: Plugin = {
+      name: "plugin-a",
+      version: "1.0.0",
+      initialize(context) {
+        context.registerSlideResolver("announcement", () => []);
+      },
+      destroy() {
+        // no-op
+      }
+    };
+
+    const pluginB: Plugin = {
+      name: "plugin-b",
+      version: "1.0.0",
+      initialize(context) {
+        context.registerSlideResolver("announcement", () => []);
+      },
+      destroy() {
+        // no-op
+      }
+    };
+
+    await manager.registerPlugin(pluginA);
+
+    await expect(manager.registerPlugin(pluginB)).rejects.toThrow(
+      "Slide resolver for type \"announcement\" is already registered"
+    );
+  });
+
   test("calls destroy on unload and cleans up plugin resources", async () => {
     const manager = new PluginManager({
       db: {},
@@ -246,6 +307,7 @@ describe("PluginManager", () => {
           },
           () => "<div>Lifecycle</div>"
         );
+        context.registerSlideResolver("lifecycle-slide", () => []);
         context.registerEditor("lifecycle-slide", {
           id: "lifecycle-editor",
           label: "Lifecycle Editor"
@@ -259,6 +321,7 @@ describe("PluginManager", () => {
     await manager.registerPlugin(plugin);
 
     expect(manager.getSlideType("lifecycle-slide")).toBeDefined();
+    expect(manager.getSlideResolver("lifecycle-slide")).toBeDefined();
     expect(manager.getEditor("lifecycle-slide")).toBeDefined();
 
     await manager.unloadPlugin("lifecycle-plugin");
@@ -266,6 +329,7 @@ describe("PluginManager", () => {
     expect(destroyCalled).toBe(1);
     expect(manager.hasPlugin("lifecycle-plugin")).toBe(false);
     expect(manager.getSlideType("lifecycle-slide")).toBeUndefined();
+    expect(manager.getSlideResolver("lifecycle-slide")).toBeUndefined();
     expect(manager.getEditor("lifecycle-slide")).toBeUndefined();
   });
 

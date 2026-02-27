@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import type { LiveStatePayload, SyncMessage } from "@worship-presenter/core";
+import type { LiveStatePayload, Plugin, SyncMessage } from "@worship-presenter/core";
 import { createInMemoryServiceStore } from "../src/services/store";
 import { WebSocketSyncEngine, type SyncSocket } from "../src/websocket/sync-engine";
-import { createInMemoryThemeStore } from "../src/themes/store";
+import { createInMemoryThemeStore, createThemeEngine } from "../src/themes/store";
 import { createInMemoryCustomSlidesStore } from "../src/plugins/custom-slides-store";
 import { LiveEngine, type LiveSlide } from "../src/live/live-engine";
+import { PluginManager } from "../src/plugin-manager";
 
 class MockSocket implements SyncSocket {
   public readonly messages: string[] = [];
@@ -47,7 +48,7 @@ const clearSocketMessages = (...sockets: MockSocket[]): void => {
   }
 };
 
-const createFixture = async () => {
+const createFixture = async (options?: { songsResolverSlideCount?: number }) => {
   const serviceStore = createInMemoryServiceStore();
   const themeStore = createInMemoryThemeStore();
   const customSlidesStore = createInMemoryCustomSlidesStore();
@@ -83,9 +84,36 @@ const createFixture = async () => {
 
   clearSocketMessages(displaySocket, controlSocket);
 
+  const pluginManager = new PluginManager({
+    db: {},
+    themeEngine: createThemeEngine(themeStore)
+  });
+
+  const songsResolverSlideCount = options?.songsResolverSlideCount ?? 2;
+
+  const resolverPlugin: Plugin = {
+    name: "test-resolver-plugin",
+    version: "1.0.0",
+    initialize(context) {
+      context.registerSlideResolver("songs", () => {
+        return Array.from({ length: songsResolverSlideCount }, (_, index) => ({
+          id: `songs:1:${index}`,
+          title: "Songs Item",
+          text: `Verse ${index + 1}`
+        }));
+      });
+    },
+    destroy() {
+      // no-op
+    }
+  };
+
+  await pluginManager.registerPlugin(resolverPlugin);
+
   const liveEngine = new LiveEngine({
     serviceStore,
     themeStore,
+    pluginManager,
     customSlidesStore,
     syncEngine
   });
@@ -181,8 +209,6 @@ describe("LiveEngine state machine", () => {
 
     await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.secondItem.id });
     await fixture.liveEngine.next();
-    await fixture.liveEngine.next();
-    await fixture.liveEngine.next();
 
     const before = fixture.liveEngine.getState();
     const state = await fixture.liveEngine.next();
@@ -225,6 +251,25 @@ describe("LiveEngine state machine", () => {
     expect(state.currentItemIndex).toBe(0);
     expect(state.currentItemId).toBe(fixture.firstItem.id);
     expect(state.currentSlideIndex).toBe(2);
+  });
+
+  test("uses plugin slide resolver output for non-custom plugin items", async () => {
+    const fixture = await createFixture({ songsResolverSlideCount: 4 });
+
+    await fixture.liveEngine.goLive({ serviceId: fixture.service.id, itemId: fixture.secondItem.id });
+
+    const state1 = await fixture.liveEngine.next();
+    expect(state1.currentItemIndex).toBe(1);
+    expect(state1.currentSlideIndex).toBe(1);
+    expect(state1.slide?.text).toBe("Verse 2");
+
+    const state2 = await fixture.liveEngine.next();
+    expect(state2.currentSlideIndex).toBe(2);
+    expect(state2.slide?.text).toBe("Verse 3");
+
+    const state3 = await fixture.liveEngine.next();
+    expect(state3.currentSlideIndex).toBe(3);
+    expect(state3.slide?.text).toBe("Verse 4");
   });
 
   test("blank toggles black state and unblank restores output", async () => {

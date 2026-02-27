@@ -169,6 +169,8 @@ describe("control-panel shell page", () => {
 
     expect(MockWebSocket.instances).toHaveLength(1);
     expect(MockWebSocket.instances[0]?.url).toContain("/ws");
+    expect(MockWebSocket.instances[0]?.url).toContain("type=control");
+    expect(MockWebSocket.instances[0]?.url).toContain("clientId=");
   });
 
   test("can create a service from the service toolbar", async () => {

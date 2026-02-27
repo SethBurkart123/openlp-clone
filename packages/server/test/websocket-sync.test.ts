@@ -288,15 +288,54 @@ describe("WebSocket sync engine", () => {
       websocket
     });
 
-    const client = new WebSocket(`ws://localhost:${server.port}/ws`);
+    const client = new WebSocket(`ws://localhost:${server.port}/ws?type=display&clientId=display-route-test`);
 
     try {
       const connectMessage = await waitForSocketMessage(client, "display:connect");
       expect(connectMessage.payload).toMatchObject({
-        connectionType: "display"
+        connectionType: "display",
+        clientId: "display-route-test",
+        reconnected: false
       });
     } finally {
       client.close();
+      server.stop(true);
+    }
+  });
+
+  test("/ws route maps query params to connection metadata for control clients", async () => {
+    const { app } = createApp();
+
+    const server = Bun.serve({
+      port: 0,
+      fetch: app.fetch,
+      websocket
+    });
+
+    const first = new WebSocket(`ws://localhost:${server.port}/ws?type=control&clientId=control-qp-1`);
+
+    try {
+      const firstConnect = await waitForSocketMessage(first, "display:connect");
+      expect(firstConnect.payload).toMatchObject({
+        connectionType: "control",
+        clientId: "control-qp-1",
+        reconnected: false
+      });
+    } finally {
+      first.close();
+    }
+
+    const second = new WebSocket(`ws://localhost:${server.port}/ws?type=control&clientId=control-qp-1`);
+
+    try {
+      const reconnectMessage = await waitForSocketMessage(second, "display:connect");
+      expect(reconnectMessage.payload).toMatchObject({
+        connectionType: "control",
+        clientId: "control-qp-1",
+        reconnected: true
+      });
+    } finally {
+      second.close();
       server.stop(true);
     }
   });

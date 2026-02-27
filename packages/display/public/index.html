@@ -769,9 +769,30 @@
           }
         };
 
+        const resolveDisplayClientId = () => {
+          const storageKey = "worship-presenter.display-client-id";
+
+          try {
+            const existing = localStorage.getItem(storageKey);
+
+            if (existing && existing.trim().length > 0) {
+              return existing.trim();
+            }
+
+            const created = `display-${crypto.randomUUID()}`;
+            localStorage.setItem(storageKey, created);
+            return created;
+          } catch {
+            return `display-${crypto.randomUUID()}`;
+          }
+        };
+
         const websocketUrl = () => {
           const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-          return `${protocol}//${location.host}/ws`;
+          const url = new URL(`${protocol}//${location.host}/ws`);
+          url.searchParams.set("type", "display");
+          url.searchParams.set("clientId", resolveDisplayClientId());
+          return url.toString();
         };
 
         const clearReconnectTimer = () => {
