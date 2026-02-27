@@ -35,6 +35,8 @@ describe("display routes", () => {
     expect(html).toContain("mediaElement.play()");
     expect(html).toContain("mediaElement.pause()");
     expect(html).toContain("mediaElement.currentTime = 0");
+    expect(html).toContain("activeLayer.dataset.slideKey");
+    expect(html).toContain("activeKey !== currentKey");
   });
 });
 

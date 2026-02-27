@@ -1,6 +1,12 @@
 import { Hono } from "hono";
-import { TransitionType, type TransitionType as TransitionTypeValue } from "@worship-presenter/core";
+import {
+  TransitionType,
+  type MediaPlaybackStatePayload,
+  type SyncTypedMessage,
+  type TransitionType as TransitionTypeValue
+} from "@worship-presenter/core";
 import type { LiveEngine } from "./live-engine";
+import type { WebSocketSyncEngine } from "../websocket/sync-engine";
 
 const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null;
@@ -128,8 +134,19 @@ const parseMediaIdPayload = (value: unknown): { mediaId: string } | null => {
   return { mediaId };
 };
 
+const createMediaTransportMessage = <
+  TType extends "live:media:play" | "live:media:pause" | "live:media:stop"
+>(
+  type: TType,
+  payload: MediaPlaybackStatePayload
+): SyncTypedMessage<TType> => ({
+  type,
+  payload
+});
+
 export interface CreateLiveRoutesOptions {
   liveEngine: LiveEngine;
+  syncEngine: WebSocketSyncEngine;
 }
 
 export const createLiveRoutes = (options: CreateLiveRoutesOptions): Hono => {
@@ -213,6 +230,11 @@ export const createLiveRoutes = (options: CreateLiveRoutesOptions): Hono => {
         updatedAt: new Date().toISOString()
       });
 
+      options.syncEngine.broadcast(
+        createMediaTransportMessage("live:media:play", state.mediaPlaybackState),
+        "display"
+      );
+
       return c.json({
         ok: true,
         mediaPlaybackState: state.mediaPlaybackState,
@@ -242,6 +264,11 @@ export const createLiveRoutes = (options: CreateLiveRoutesOptions): Hono => {
         playbackState: "paused",
         updatedAt: new Date().toISOString()
       });
+
+      options.syncEngine.broadcast(
+        createMediaTransportMessage("live:media:pause", state.mediaPlaybackState),
+        "display"
+      );
 
       return c.json({
         ok: true,
@@ -274,6 +301,11 @@ export const createLiveRoutes = (options: CreateLiveRoutesOptions): Hono => {
         playbackState: "stopped",
         updatedAt: new Date().toISOString()
       });
+
+      options.syncEngine.broadcast(
+        createMediaTransportMessage("live:media:stop", state.mediaPlaybackState),
+        "display"
+      );
 
       return c.json({
         ok: true,

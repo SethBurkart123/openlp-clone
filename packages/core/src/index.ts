@@ -267,8 +267,17 @@ export type SyncMessageType =
   | "slide:transition"
   | "slide:preload"
   | "live:state"
+  | "live:media:play"
+  | "live:media:pause"
+  | "live:media:stop"
   | "display:connect"
   | "display:disconnect";
+
+export interface MediaPlaybackStatePayload {
+  mediaId: string | null;
+  playbackState: "playing" | "paused" | "stopped";
+  updatedAt: string;
+}
 
 export interface LiveStatePayload {
   state: "idle" | "live";
@@ -282,6 +291,7 @@ export interface LiveStatePayload {
   currentItemId?: string | null;
   currentItemIndex?: number;
   currentSlideIndex?: number;
+  mediaPlaybackState?: MediaPlaybackStatePayload;
   updatedAt?: string;
 }
 
@@ -306,6 +316,9 @@ export interface SyncPayloadByType {
   "slide:transition": SlideTransitionPayload | unknown;
   "slide:preload": unknown;
   "live:state": LiveStatePayload;
+  "live:media:play": MediaPlaybackStatePayload;
+  "live:media:pause": MediaPlaybackStatePayload;
+  "live:media:stop": MediaPlaybackStatePayload;
   "display:connect": DisplayConnectPayload;
   "display:disconnect": DisplayDisconnectPayload;
 }

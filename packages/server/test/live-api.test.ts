@@ -3,8 +3,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Hono } from "hono";
+import type { SyncMessage } from "@worship-presenter/core";
 import type { Plugin } from "@worship-presenter/core";
 import { createApp } from "../src/app";
+import { WebSocketSyncEngine } from "../src/websocket/sync-engine";
 import { closeDatabaseConnection } from "../src/db/client";
 import { initializeDatabase } from "../src/db/migrate";
 import { PluginManager } from "../src/plugin-manager";
@@ -18,9 +20,48 @@ interface TestArtifact {
   close: () => void;
 }
 
+class TestSocket {
+  public readonly messages: string[] = [];
+
+  public readonly raw = {
+    subscribe() {
+      // no-op
+    },
+    unsubscribe() {
+      // no-op
+    }
+  };
+
+  public send(data: string | ArrayBuffer | Uint8Array): void {
+    if (typeof data === "string") {
+      this.messages.push(data);
+      return;
+    }
+
+    const payload = data instanceof Uint8Array ? data : new Uint8Array(data);
+    this.messages.push(new TextDecoder().decode(payload));
+  }
+
+  public close(): void {
+    // no-op
+  }
+}
+
+const findLatestMessage = <TPayload = unknown>(socket: TestSocket, type: string): TPayload | null => {
+  const match = [...socket.messages]
+    .map((message) => JSON.parse(message) as SyncMessage)
+    .reverse()
+    .find((message) => message.type === type);
+
+  return (match?.payload as TPayload | undefined) ?? null;
+};
+
 const artifacts: TestArtifact[] = [];
 
-const createLiveApiApp = async () => {
+const createLiveApiApp = async (): Promise<{
+  app: ReturnType<typeof createApp>["app"];
+  displaySocket: TestSocket;
+}> => {
   const dir = mkdtempSync(join(tmpdir(), "wp-live-api-"));
   const dbPath = join(dir, "app.sqlite");
 
@@ -139,12 +180,18 @@ const createLiveApiApp = async () => {
 
   await pluginManager.registerPlugin(resolverPlugin);
 
+  const syncEngine = new WebSocketSyncEngine();
+  const displaySocket = new TestSocket();
+  syncEngine.handleOpen(displaySocket, { connectionType: "display" });
+  displaySocket.messages.length = 0;
+
   const { app } = createApp({
     themeStore,
     serviceStore,
     customSlidesStore,
     mediaStore,
-    pluginManager
+    pluginManager,
+    syncEngine
   });
 
   artifacts.push({
@@ -152,7 +199,7 @@ const createLiveApiApp = async () => {
     close: () => closeDatabaseConnection(connection)
   });
 
-  return app;
+  return { app, displaySocket };
 };
 
 const createServiceWithItems = async (
@@ -215,7 +262,7 @@ afterEach(() => {
 
 describe("live routes", () => {
   test("GET /api/live/state returns idle state before go-live", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
 
     const response = await app.request("/api/live/state");
     expect(response.status).toBe(200);
@@ -238,7 +285,7 @@ describe("live routes", () => {
   });
 
   test("POST /api/live/go goes live with selected item", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
     const seeded = await createServiceWithItems(app);
 
     const response = await app.request("/api/live/go", {
@@ -272,7 +319,7 @@ describe("live routes", () => {
   });
 
   test("POST /api/live/next advances within slide set", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
     const seeded = await createServiceWithItems(app);
 
     await app.request("/api/live/go", {
@@ -291,7 +338,7 @@ describe("live routes", () => {
   });
 
   test("POST /api/live/next on end-of-item advances to next item", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
     const seeded = await createServiceWithItems(app);
 
     await app.request("/api/live/go", {
@@ -314,7 +361,7 @@ describe("live routes", () => {
   });
 
   test("POST /api/live/prev at start is a no-op", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
     const seeded = await createServiceWithItems(app);
 
     await app.request("/api/live/go", {
@@ -334,7 +381,7 @@ describe("live routes", () => {
   });
 
   test("POST /api/live/next at end is a no-op", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
     const seeded = await createServiceWithItems(app, {
       firstPluginType: "media",
       secondPluginType: "media"
@@ -364,7 +411,7 @@ describe("live routes", () => {
   });
 
   test("POST /api/live/blank toggles blank mode", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
     const seeded = await createServiceWithItems(app);
 
     await app.request("/api/live/go", {
@@ -385,7 +432,7 @@ describe("live routes", () => {
   });
 
   test("POST /api/live/goto jumps to another service item", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
     const seeded = await createServiceWithItems(app);
 
     await app.request("/api/live/go", {
@@ -413,7 +460,7 @@ describe("live routes", () => {
   });
 
   test("POST /api/live/go validates payload and returns 400", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
 
     const response = await app.request("/api/live/go", {
       method: "POST",
@@ -425,7 +472,7 @@ describe("live routes", () => {
   });
 
   test("POST /api/live/go returns 400 for unknown service", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
 
     const response = await app.request("/api/live/go", {
       method: "POST",
@@ -437,7 +484,7 @@ describe("live routes", () => {
   });
 
   test("PUT /api/settings/transition updates transition config", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
 
     const response = await app.request("/api/settings/transition", {
       method: "PUT",
@@ -466,7 +513,7 @@ describe("live routes", () => {
   });
 
   test("PUT /api/settings/transition validates payload", async () => {
-    const app = await createLiveApiApp();
+    const { app } = await createLiveApiApp();
 
     const response = await app.request("/api/settings/transition", {
       method: "PUT",
@@ -478,7 +525,7 @@ describe("live routes", () => {
   });
 
   test("POST /api/live/media/play, /pause, /stop update playback state for live media", async () => {
-    const app = await createLiveApiApp();
+    const { app, displaySocket } = await createLiveApiApp();
     const seeded = await createServiceWithItems(app, {
       firstPluginType: "media",
       secondPluginType: "songs",
@@ -500,13 +547,19 @@ describe("live routes", () => {
 
     expect(playResponse.status).toBe(200);
     const playBody = (await playResponse.json()) as {
-      mediaPlaybackState: { mediaId: string | null; playbackState: string };
+      mediaPlaybackState: { mediaId: string | null; playbackState: string; updatedAt: string };
       state: { slide: { html?: string } };
     };
 
     expect(playBody.mediaPlaybackState.mediaId).toBe("1");
     expect(playBody.mediaPlaybackState.playbackState).toBe("playing");
     expect(playBody.state.slide.html).toContain('data-playback-state="playing"');
+
+    const playBroadcast = findLatestMessage<{ mediaId: string | null; playbackState: string; updatedAt: string }>(
+      displaySocket,
+      "live:media:play"
+    );
+    expect(playBroadcast).toEqual(playBody.mediaPlaybackState);
 
     const pauseResponse = await app.request("/api/live/media/pause", {
       method: "POST",
@@ -516,13 +569,19 @@ describe("live routes", () => {
 
     expect(pauseResponse.status).toBe(200);
     const pauseBody = (await pauseResponse.json()) as {
-      mediaPlaybackState: { mediaId: string | null; playbackState: string };
+      mediaPlaybackState: { mediaId: string | null; playbackState: string; updatedAt: string };
       state: { slide: { html?: string } };
     };
 
     expect(pauseBody.mediaPlaybackState.mediaId).toBe("1");
     expect(pauseBody.mediaPlaybackState.playbackState).toBe("paused");
     expect(pauseBody.state.slide.html).toContain('data-playback-state="paused"');
+
+    const pauseBroadcast = findLatestMessage<{ mediaId: string | null; playbackState: string; updatedAt: string }>(
+      displaySocket,
+      "live:media:pause"
+    );
+    expect(pauseBroadcast).toEqual(pauseBody.mediaPlaybackState);
 
     const stopResponse = await app.request("/api/live/media/stop", {
       method: "POST",
@@ -532,11 +591,17 @@ describe("live routes", () => {
 
     expect(stopResponse.status).toBe(200);
     const stopBody = (await stopResponse.json()) as {
-      mediaPlaybackState: { mediaId: string | null; playbackState: string };
+      mediaPlaybackState: { mediaId: string | null; playbackState: string; updatedAt: string };
     };
 
     expect(stopBody.mediaPlaybackState.mediaId).toBeNull();
     expect(stopBody.mediaPlaybackState.playbackState).toBe("stopped");
+
+    const stopBroadcast = findLatestMessage<{ mediaId: string | null; playbackState: string; updatedAt: string }>(
+      displaySocket,
+      "live:media:stop"
+    );
+    expect(stopBroadcast).toEqual(stopBody.mediaPlaybackState);
 
     const invalidPlay = await app.request("/api/live/media/play", {
       method: "POST",

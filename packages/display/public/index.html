@@ -459,7 +459,19 @@
 
         const getCachedOrRenderedSlide = (slide) => {
           const key = getSlideCacheKey(slide);
-          return slideCache.get(key) ?? cacheSlide(slide);
+          const cached = slideCache.get(key);
+
+          if (!cached) {
+            return cacheSlide(slide);
+          }
+
+          const explicitHtml = isRecord(slide) ? asNonEmptyString(slide.html) : null;
+
+          if (explicitHtml && cached.html !== explicitHtml) {
+            return cacheSlide(slide);
+          }
+
+          return cached;
         };
 
         const setMode = (mode) => {
@@ -518,6 +530,7 @@
 
         const writeRenderedSlideToLayer = (layer, renderedSlide) => {
           layer.innerHTML = renderedSlide.html;
+          layer.dataset.slideKey = renderedSlide.key;
 
           const surface = layer.firstElementChild;
           if (surface instanceof HTMLElement) {
@@ -590,6 +603,16 @@
 
           incoming.classList.remove("entering", "exiting", "pre-enter");
           outgoing.classList.remove("entering", "exiting", "pre-enter");
+
+          const currentKey = getSlideCacheKey(slide);
+          const activeLayer = getActiveLayerElement();
+          const activeKey = asNonEmptyString(activeLayer.dataset.slideKey);
+          const shouldSwapLayer = !STATE.hasRenderedLiveSlide || activeKey !== currentKey;
+
+          if (!shouldSwapLayer) {
+            writeRenderedSlideToLayer(activeLayer, rendered);
+            return;
+          }
 
           writeRenderedSlideToLayer(incoming, rendered);
 

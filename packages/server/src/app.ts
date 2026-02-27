@@ -240,7 +240,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
       servicesDirectory: options.servicesDirectory
     })
   );
-  app.route("/api/live", createLiveRoutes({ liveEngine }));
+  app.route("/api/live", createLiveRoutes({ liveEngine, syncEngine }));
   app.put("/api/settings/transition", async (c) => {
     const payload = await c.req.json().catch(() => null);
 
