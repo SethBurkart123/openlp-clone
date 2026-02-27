@@ -1,0 +1,71 @@
+{
+  "groupId": "songs-crud-search",
+  "milestone": "songs-and-persistence",
+  "assertions": [
+    {
+      "id": "VAL-SONG-001",
+      "status": "pass",
+      "reason": "Created a new namespaced song (utv-sp-g1-song-alpha) in the Songs editor with labeled sections (Verse 1 + Chorus) and lyrics, then saved and confirmed it appeared in the Songs library.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/evidence/songs-crud-search/VAL-SONG-001-song-editor-with-verses.png",
+        "network: POST http://localhost:4101/api/plugins/songs observed during create flow (followed by GET refreshes)",
+        "console-errors:none (agent-browser errors returned empty list)"
+      ]
+    },
+    {
+      "id": "VAL-SONG-002",
+      "status": "pass",
+      "reason": "Opened the existing namespaced song and edited title/lyrics/metadata (utv-sp-g1-song-alpha -> utv-sp-g1-song-alpha-edited), saved, and verified the updated title appeared in the Songs library.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/evidence/songs-crud-search/VAL-SONG-002-editing-song.png",
+        "network: /api/plugins/songs fetch activity observed around save cycle (edit persisted and library re-rendered with updated title)",
+        "console-errors:none (no error entries reported during edit flow)"
+      ]
+    },
+    {
+      "id": "VAL-SONG-003",
+      "status": "pass",
+      "reason": "Deleted the namespaced song utv-sp-g1-song-alpha-edited via the Songs library delete flow (confirmation dialog shown), then verified it no longer appeared in the library list and was absent in title search results.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/evidence/songs-crud-search/VAL-SONG-003-library-before-song-delete.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/evidence/songs-crud-search/VAL-SONG-003-library-after-song-delete.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/evidence/songs-crud-search/VAL-SONG-003-search-after-delete.png",
+        "network: GET http://localhost:4101/api/plugins/songs/search?q=utv-sp-g1-song-alpha-edited returned no visible result in UI after deletion",
+        "console-errors:none"
+      ]
+    },
+    {
+      "id": "VAL-SONG-004",
+      "status": "pass",
+      "reason": "Searched songs by title and by lyrics content using the namespaced edited song; both searches returned the expected matching song entry in the Songs library panel.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/evidence/songs-crud-search/VAL-SONG-004-search-by-title-results.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/evidence/songs-crud-search/VAL-SONG-004-search-by-lyrics-results.png",
+        "network: GET http://localhost:4101/api/plugins/songs/search?q=... requests observed during search interactions",
+        "console-errors:none"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 0,
+    "blocked": 0,
+    "total": 4
+  },
+  "frictions": [
+    {
+      "description": "agent-browser element refs occasionally became stale after rapid state changes, causing transient 'Element not found' errors mid-flow.",
+      "resolved": true,
+      "resolution": "Recovered by taking a fresh snapshot and/or reopening the same URL in the same session before continuing.",
+      "affectedAssertions": [
+        "VAL-SONG-001",
+        "VAL-SONG-003"
+      ]
+    }
+  ],
+  "blockers": [],
+  "toolsUsed": [
+    "agent-browser",
+    "curl"
+  ]
+}

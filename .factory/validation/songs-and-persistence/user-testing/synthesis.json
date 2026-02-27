@@ -1,0 +1,34 @@
+{
+  "milestone": "songs-and-persistence",
+  "round": 1,
+  "status": "pass",
+  "assertionsSummary": {
+    "total": 11,
+    "passed": 11,
+    "failed": 0,
+    "blocked": 0
+  },
+  "passedAssertions": [
+    "VAL-CROSS-003",
+    "VAL-CROSS-004",
+    "VAL-LIVE-007",
+    "VAL-SONG-001",
+    "VAL-SONG-002",
+    "VAL-SONG-003",
+    "VAL-SONG-004",
+    "VAL-SONG-005",
+    "VAL-SONG-006",
+    "VAL-SVC-004",
+    "VAL-SVC-005"
+  ],
+  "failedAssertions": [],
+  "blockedAssertions": [],
+  "appliedUpdates": [
+    {
+      "target": "user-testing.md",
+      "description": "Added known quirk and recovery guidance for transient agent-browser automation errors/stale element references observed in flow runs.",
+      "source": "flow-report"
+    }
+  ],
+  "previousRound": null
+}

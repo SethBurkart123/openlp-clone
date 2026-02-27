@@ -1,0 +1,53 @@
+{
+  "groupId": "service-persistence-roundtrip",
+  "milestone": "songs-and-persistence",
+  "assertions": [
+    {
+      "id": "VAL-SVC-004",
+      "status": "pass",
+      "reason": "Save action showed success confirmation and created a saved service file on disk for the namespaced service containing utv-sp-g3 items.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/data/utv-sp-g3-save-confirmation.png",
+        "ui-message: Saved Service 2/28/2026 to service-2-28-2026-20260228-040058.json.",
+        "disk-file:/Users/sethburkart/Documents/Coding/openlp-clone/packages/server/data/services/service-2-28-2026-20260228-040058.json",
+        "api: GET http://localhost:4100/api/services/saved -> 200 with fileName service-2-28-2026-20260228-040058.json"
+      ]
+    },
+    {
+      "id": "VAL-SVC-005",
+      "status": "pass",
+      "reason": "Loading the saved file restored service items in correct order with matching namespaced content.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/data/utv-sp-g3-loaded-service-matching.png",
+        "ui-message: Loaded Service 2/28/2026.",
+        "ui-order: item1=utv-sp-g3-set-a, item2=utv-sp-g3-set-b",
+        "api: POST http://localhost:4100/api/services/load (dryRun) -> 200 preview items order [utv-sp-g3-set-a, utv-sp-g3-set-b] with warningCount 0",
+        "console-errors: none"
+      ]
+    },
+    {
+      "id": "VAL-CROSS-004",
+      "status": "pass",
+      "reason": "Complete round-trip validated: built multi-item namespaced service, saved to disk, created a new empty service, then loaded saved file and verified restored order/content.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/data/utv-sp-g3-original-service.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/data/utv-sp-g3-loaded-service-matching.png",
+        "saved-json-check:/Users/sethburkart/Documents/Coding/openlp-clone/packages/server/data/services/service-2-28-2026-20260228-040058.json contains ordered items titles [utv-sp-g3-set-a, utv-sp-g3-set-b] and slide text metadata",
+        "flow: create service -> add utv-sp-g3-set-a and utv-sp-g3-set-b -> save -> create new service -> load saved service"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 0,
+    "blocked": 0,
+    "total": 3
+  },
+  "frictions": [],
+  "blockers": [],
+  "toolsUsed": [
+    "agent-browser",
+    "curl",
+    "python3"
+  ]
+}

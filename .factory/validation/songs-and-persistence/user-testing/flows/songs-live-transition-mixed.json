@@ -1,0 +1,78 @@
+{
+  "groupId": "songs-live-transition-mixed",
+  "milestone": "songs-and-persistence",
+  "assertions": [
+    {
+      "id": "VAL-SONG-005",
+      "status": "pass",
+      "reason": "Created namespaced song (utv-sp-g2-song-mix) with Verse 1 + Chorus, added it to a mixed service with namespaced custom slides, went live, and navigated with Next through song sections while live.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/flows/evidence/utv-sp-g2-control-service-with-song-theme.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/flows/evidence/utv-sp-g2-display-song-verse1-after-next-to-song.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/flows/evidence/utv-sp-g2-display-song-chorus-after-next.png",
+        "network: control-panel resource entries include POST/GET /api/services/* and POST /api/live/go plus POST /api/live/next during navigation",
+        "console-errors:none (agent-browser errors returned empty output for control and display tabs)"
+      ]
+    },
+    {
+      "id": "VAL-SONG-006",
+      "status": "pass",
+      "reason": "Assigned namespaced theme (utv-sp-g2-theme) to the namespaced song service item and confirmed display rendered song lyrics with expected themed styling.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/flows/evidence/utv-sp-g2-control-service-with-song-theme.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/flows/evidence/utv-sp-g2-display-song-chorus-after-next.png",
+        "dom-style-check: song-body computed styles => color rgb(255, 238, 170), fontFamily Arial, fontSize 68px, textAlign center",
+        "dom-style-check: song surface style includes background-color rgb(17, 34, 51)",
+        "console-errors:none"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-007",
+      "status": "pass",
+      "reason": "Verified transition is configurable (Fade selected in control panel) and display root applied transition class/variable while navigating live slides.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/flows/evidence/utv-sp-g2-control-transition-mixed-ready.png",
+        "dom-check: <main id=\"display-root\" class=\"display-root transition-fade mode-live\" style=\"--transition-duration-ms: 300ms;\">",
+        "network: POST /api/live/next observed during slide advance events",
+        "console-errors:none"
+      ]
+    },
+    {
+      "id": "VAL-CROSS-003",
+      "status": "pass",
+      "reason": "Built a mixed namespaced service containing custom slides + song, then navigated through the whole sequence; custom content and song content both rendered correctly via their plugin renderers.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/flows/evidence/utv-sp-g2-control-mixed-service.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/flows/evidence/utv-sp-g2-display-custom-live-after-golive.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/flows/evidence/utv-sp-g2-display-custom-slide-2-after-next.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/flows/evidence/utv-sp-g2-display-song-verse1-after-next-to-song.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/songs-and-persistence/user-testing/flows/evidence/utv-sp-g2-display-song-chorus-after-next.png",
+        "network: /api/live/go and repeated /api/live/next requests during mixed-item navigation",
+        "console-errors:none"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 0,
+    "blocked": 0,
+    "total": 4
+  },
+  "frictions": [
+    {
+      "description": "agent-browser intermittently returned 'Resource temporarily unavailable (os error 35)' and occasionally dropped to about:blank during rapid chained actions.",
+      "resolved": true,
+      "resolution": "Recovered non-disruptively by waiting briefly, re-snapshotting, and reopening the same local URL in the same session when needed.",
+      "affectedAssertions": [
+        "VAL-SONG-005",
+        "VAL-LIVE-007",
+        "VAL-CROSS-003"
+      ]
+    }
+  ],
+  "blockers": [],
+  "toolsUsed": [
+    "agent-browser",
+    "curl"
+  ]
+}

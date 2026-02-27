@@ -36,6 +36,7 @@ Testing surface, tools, URLs, setup steps, isolation notes, and known quirks.
 4. Open display view in separate browser window
 
 ## Known Quirks
+- agent-browser may intermittently return transient automation errors (for example `os error 35`) or stale element references during fast UI updates; recovery is typically to wait briefly, take a fresh snapshot, and continue in the same session.
 - Port 4100 may already be occupied by a healthy server between worker sessions; if start fails with EADDRINUSE, run the server healthcheck first and reuse the running service when healthy.
 - Browser WebSocket clients cannot set custom upgrade headers (for example, `x-client-id`), so reconnect identity must use query params, cookies, or an in-band first message protocol.
 
