@@ -76,6 +76,8 @@
   });
 
   const isImagesSelected = $derived.by(() => selectedPlugin?.id === "images");
+  const isMediaSelected = $derived.by(() => selectedPlugin?.id === "media");
+  const isUploadSelected = $derived.by(() => isImagesSelected || isMediaSelected);
 </script>
 
 <section class="region library-panel" aria-label="Library panel">
@@ -122,7 +124,7 @@
                 </button>
               {/if}
               <button type="button" class="create-button" onclick={() => onCreateItem?.()}>
-                {isImagesSelected ? "Upload" : "Create"}
+                {isUploadSelected ? "Upload" : "Create"}
               </button>
             </div>
           {/if}
@@ -163,8 +165,11 @@
                     {#if item.slideCount !== undefined}
                       <small class="meta">{item.slideCount} slide{item.slideCount === 1 ? "" : "s"}</small>
                     {/if}
-                    {#if isImagesSelected && item.groupName}
-                      <small class="meta">Group: {item.groupName}</small>
+                    {#if item.mediaTypeLabel}
+                      <small class="meta">Type: {item.mediaTypeLabel}</small>
+                    {/if}
+                    {#if item.durationSeconds !== undefined && item.durationSeconds !== null}
+                      <small class="meta">Duration: {Math.floor(item.durationSeconds / 60)}:{String(item.durationSeconds % 60).padStart(2, "0")}</small>
                     {/if}
                   </div>
                 </div>
@@ -205,13 +210,13 @@
                   {/if}
 
                   {#if canManageSelectedPlugin}
-                    {#if !isImagesSelected}
+                    {#if !isImagesSelected && !isMediaSelected}
                       <button type="button" class="secondary" aria-label={`Edit ${item.title}`} onclick={() => onEditItem?.(item)}>
                         Edit
                       </button>
                     {/if}
 
-                    {#if !isImagesSelected || item.kind === "image"}
+                    {#if (!isImagesSelected || item.kind === "image") && (!isMediaSelected || item.kind === "video" || item.kind === "audio")}
                       <button
                         type="button"
                         class="danger"

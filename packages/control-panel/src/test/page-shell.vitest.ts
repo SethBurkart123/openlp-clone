@@ -72,6 +72,19 @@ describe("control-panel shell page", () => {
     images: [],
     groups: []
   };
+  let mediaPayload: {
+    media: Array<{
+      id: string;
+      filename: string;
+      path: string;
+      mimeType: string;
+      mediaType: "video" | "audio";
+      duration: number | null;
+      createdAt: string;
+    }>;
+  } = {
+    media: []
+  };
 
   beforeEach(() => {
     MockWebSocket.instances = [];
@@ -88,6 +101,9 @@ describe("control-panel shell page", () => {
     imagesPayload = {
       images: [],
       groups: []
+    };
+    mediaPayload = {
+      media: []
     };
 
     fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -111,6 +127,13 @@ describe("control-panel shell page", () => {
                 version: "0.1.0",
                 label: "Images",
                 description: "Upload images"
+              },
+              {
+                id: "media",
+                name: "media",
+                version: "0.1.0",
+                label: "Media",
+                description: "Upload video and audio"
               }
             ]
           }),
@@ -265,6 +288,16 @@ describe("control-panel shell page", () => {
         );
       }
 
+      if (url.endsWith("/api/plugins/media") && method === "GET") {
+        return new Response(
+          JSON.stringify(mediaPayload),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
       if (url.endsWith("/api/plugins/images/upload") && method === "POST") {
         const createdAt = new Date(2026, 0, 3).toISOString();
         const next = {
@@ -279,6 +312,29 @@ describe("control-panel shell page", () => {
         imagesPayload = {
           ...imagesPayload,
           images: [next, ...imagesPayload.images]
+        };
+
+        return new Response(JSON.stringify(next), {
+          status: 201,
+          headers: { "content-type": "application/json" }
+        });
+      }
+
+      if (url.endsWith("/api/plugins/media/upload") && method === "POST") {
+        const createdAt = new Date(2026, 0, 3).toISOString();
+        const next = {
+          id: `media-${mediaPayload.media.length + 1}`,
+          filename: `Uploaded ${mediaPayload.media.length + 1}.mp4`,
+          path: `/media/media/uploaded-${mediaPayload.media.length + 1}.mp4`,
+          mimeType: "video/mp4",
+          mediaType: "video" as const,
+          duration: null,
+          createdAt
+        };
+
+        mediaPayload = {
+          ...mediaPayload,
+          media: [next, ...mediaPayload.media]
         };
 
         return new Response(JSON.stringify(next), {
@@ -353,6 +409,19 @@ describe("control-panel shell page", () => {
         });
       }
 
+      if (url.includes("/api/plugins/media/") && method === "DELETE") {
+        const mediaId = url.split("/").at(-1) ?? "";
+        mediaPayload = {
+          ...mediaPayload,
+          media: mediaPayload.media.filter((media) => media.id !== mediaId)
+        };
+
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+
       if (url.includes("/api/plugins/custom-slides/") && method === "DELETE") {
         const slideSetId = url.split("/").at(-1) ?? "";
 
@@ -363,6 +432,108 @@ describe("control-panel shell page", () => {
         return new Response(null, {
           status: 204
         });
+      }
+
+      if (url.endsWith("/api/live/media/play") && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            state: {
+              state: "live",
+              blanked: false,
+              isLive: true,
+              transitionType: "fade",
+              transitionDurationMs: 300,
+              currentServiceId: "1",
+              currentItemId: "item-media-1",
+              currentItemIndex: 0,
+              currentSlideIndex: 0,
+              mediaPlaybackState: {
+                mediaId: "1",
+                playbackState: "playing",
+                updatedAt: new Date(2026, 0, 3).toISOString()
+              },
+              slide: {
+                id: "slide-media-1",
+                pluginType: "media",
+                contentId: "1",
+                text: "Uploaded 1.mp4"
+              }
+            }
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
+      if (url.endsWith("/api/live/media/pause") && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            state: {
+              state: "live",
+              blanked: false,
+              isLive: true,
+              transitionType: "fade",
+              transitionDurationMs: 300,
+              currentServiceId: "1",
+              currentItemId: "item-media-1",
+              currentItemIndex: 0,
+              currentSlideIndex: 0,
+              mediaPlaybackState: {
+                mediaId: "1",
+                playbackState: "paused",
+                updatedAt: new Date(2026, 0, 3).toISOString()
+              },
+              slide: {
+                id: "slide-media-1",
+                pluginType: "media",
+                contentId: "1",
+                text: "Uploaded 1.mp4"
+              }
+            }
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
+      if (url.endsWith("/api/live/media/stop") && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            state: {
+              state: "live",
+              blanked: false,
+              isLive: true,
+              transitionType: "fade",
+              transitionDurationMs: 300,
+              currentServiceId: "1",
+              currentItemId: "item-media-1",
+              currentItemIndex: 0,
+              currentSlideIndex: 0,
+              mediaPlaybackState: {
+                mediaId: null,
+                playbackState: "stopped",
+                updatedAt: new Date(2026, 0, 3).toISOString()
+              },
+              slide: {
+                id: "slide-media-1",
+                pluginType: "media",
+                contentId: "1",
+                text: "Uploaded 1.mp4"
+              }
+            }
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
       }
 
       if (url.endsWith("/api/themes") && method === "GET") {
@@ -643,6 +814,90 @@ describe("control-panel shell page", () => {
     });
 
     expect(screen.queryByText("Cross")).not.toBeInTheDocument();
+  });
+
+  test("media library supports upload, delete, and live playback controls", async () => {
+    mediaPayload = {
+      media: [
+        {
+          id: "1",
+          filename: "Countdown.mp4",
+          path: "/media/media/countdown.mp4",
+          mimeType: "video/mp4",
+          mediaType: "video",
+          duration: 95,
+          createdAt: new Date(2026, 0, 1).toISOString()
+        }
+      ]
+    };
+
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Media" })).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("tab", { name: "Media" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Countdown.mp4")).toBeInTheDocument();
+      expect(screen.getByText("Type: Video")).toBeInTheDocument();
+      expect(screen.getByText("Duration: 1:35")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Upload" })).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Delete Countdown.mp4" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Deleted Countdown.mp4.")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Countdown.mp4")).not.toBeInTheDocument();
+
+    MockWebSocket.instances[0]?.emitMessage({
+      type: "live:state",
+      payload: {
+        state: "live",
+        blanked: false,
+        isLive: true,
+        transitionType: "fade",
+        transitionDurationMs: 300,
+        currentServiceId: "1",
+        currentItemId: "item-media-1",
+        currentItemIndex: 0,
+        currentSlideIndex: 0,
+        mediaPlaybackState: {
+          mediaId: "1",
+          playbackState: "paused",
+          updatedAt: new Date(2026, 0, 3).toISOString()
+        },
+        slide: {
+          id: "slide-media-1",
+          pluginType: "media",
+          contentId: "1",
+          text: "Uploaded 1.mp4"
+        }
+      }
+    } as SyncMessage<"live:state">);
+
+    await waitFor(() => {
+      expect(screen.getByRole("group", { name: "Media playback controls" })).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+    await waitFor(() => {
+      const playCalled = fetchMock.mock.calls.some((call) => call[0] === "/api/live/media/play");
+      const pauseCalled = fetchMock.mock.calls.some((call) => call[0] === "/api/live/media/pause");
+      const stopCalled = fetchMock.mock.calls.some((call) => call[0] === "/api/live/media/stop");
+
+      expect(playCalled).toBe(true);
+      expect(pauseCalled).toBe(true);
+      expect(stopCalled).toBe(true);
+    });
   });
 
   test("deletes a custom slide item through in-app confirmation", async () => {

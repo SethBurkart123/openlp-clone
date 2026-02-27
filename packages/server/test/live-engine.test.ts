@@ -9,6 +9,7 @@ import { createInMemoryServiceStore } from "../src/services/store";
 import { WebSocketSyncEngine, type SyncSocket } from "../src/websocket/sync-engine";
 import { createInMemoryThemeStore, createThemeEngine } from "../src/themes/store";
 import { createInMemoryCustomSlidesStore } from "../src/plugins/custom-slides-store";
+import { createInMemoryMediaStore } from "../src/plugins/media-store";
 import { LiveEngine, type LiveSlide } from "../src/live/live-engine";
 import { PluginManager } from "../src/plugin-manager";
 
@@ -57,11 +58,19 @@ const createFixture = async (options?: { songsResolverSlideCount?: number }) => 
   const serviceStore = createInMemoryServiceStore();
   const themeStore = createInMemoryThemeStore();
   const customSlidesStore = createInMemoryCustomSlidesStore();
+  const mediaStore = createInMemoryMediaStore();
   await themeStore.ensureDefaultTheme();
 
   await customSlidesStore.createSlideSet({
     title: "Custom Set 1",
     slides: [{ text: "Custom One" }, { text: "Custom Two" }, { text: "Custom Three" }]
+  });
+
+  await mediaStore.createMediaFile({
+    filename: "Clip.mp4",
+    path: "/media/media/clip.mp4",
+    mimeType: "video/mp4",
+    duration: 30
   });
 
   const service = await serviceStore.createService({ name: "Sunday Service" });
@@ -120,6 +129,7 @@ const createFixture = async (options?: { songsResolverSlideCount?: number }) => 
     themeStore,
     pluginManager,
     customSlidesStore,
+    mediaStore,
     syncEngine
   });
 

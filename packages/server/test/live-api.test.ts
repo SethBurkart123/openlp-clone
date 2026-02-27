@@ -11,6 +11,7 @@ import { PluginManager } from "../src/plugin-manager";
 import { createServiceStore } from "../src/services/store";
 import { createThemeStore, createThemeEngine } from "../src/themes/store";
 import { createCustomSlidesStore } from "../src/plugins/custom-slides-store";
+import { createInMemoryMediaStore } from "../src/plugins/media-store";
 
 interface TestArtifact {
   dir: string;
@@ -29,10 +30,25 @@ const createLiveApiApp = async () => {
 
   const serviceStore = createServiceStore(connection.db);
   const customSlidesStore = createCustomSlidesStore(connection.db);
+  const mediaStore = createInMemoryMediaStore();
 
   await customSlidesStore.createSlideSet({
     title: "Set One",
     slides: [{ text: "One" }, { text: "Two" }, { text: "Three" }]
+  });
+
+  await mediaStore.createMediaFile({
+    filename: "Clip.mp4",
+    path: "/media/media/clip.mp4",
+    mimeType: "video/mp4",
+    duration: 30
+  });
+
+  await mediaStore.createMediaFile({
+    filename: "Track.mp3",
+    path: "/media/media/track.mp3",
+    mimeType: "audio/mpeg",
+    duration: 120
   });
 
   const pluginManager = new PluginManager({
@@ -127,6 +143,7 @@ const createLiveApiApp = async () => {
     themeStore,
     serviceStore,
     customSlidesStore,
+    mediaStore,
     pluginManager
   });
 
@@ -458,6 +475,76 @@ describe("live routes", () => {
     });
 
     expect(response.status).toBe(400);
+  });
+
+  test("POST /api/live/media/play, /pause, /stop update playback state for live media", async () => {
+    const app = await createLiveApiApp();
+    const seeded = await createServiceWithItems(app, {
+      firstPluginType: "media",
+      secondPluginType: "songs",
+      firstContentId: "1",
+      secondContentId: "songs:1"
+    });
+
+    await app.request("/api/live/go", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ serviceId: seeded.serviceId, itemId: seeded.itemIds[0] })
+    });
+
+    const playResponse = await app.request("/api/live/media/play", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mediaId: "1" })
+    });
+
+    expect(playResponse.status).toBe(200);
+    const playBody = (await playResponse.json()) as {
+      mediaPlaybackState: { mediaId: string | null; playbackState: string };
+      state: { slide: { html?: string } };
+    };
+
+    expect(playBody.mediaPlaybackState.mediaId).toBe("1");
+    expect(playBody.mediaPlaybackState.playbackState).toBe("playing");
+    expect(playBody.state.slide.html).toContain('data-playback-state="playing"');
+
+    const pauseResponse = await app.request("/api/live/media/pause", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mediaId: "media:1" })
+    });
+
+    expect(pauseResponse.status).toBe(200);
+    const pauseBody = (await pauseResponse.json()) as {
+      mediaPlaybackState: { mediaId: string | null; playbackState: string };
+      state: { slide: { html?: string } };
+    };
+
+    expect(pauseBody.mediaPlaybackState.mediaId).toBe("1");
+    expect(pauseBody.mediaPlaybackState.playbackState).toBe("paused");
+    expect(pauseBody.state.slide.html).toContain('data-playback-state="paused"');
+
+    const stopResponse = await app.request("/api/live/media/stop", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mediaId: "1" })
+    });
+
+    expect(stopResponse.status).toBe(200);
+    const stopBody = (await stopResponse.json()) as {
+      mediaPlaybackState: { mediaId: string | null; playbackState: string };
+    };
+
+    expect(stopBody.mediaPlaybackState.mediaId).toBeNull();
+    expect(stopBody.mediaPlaybackState.playbackState).toBe("stopped");
+
+    const invalidPlay = await app.request("/api/live/media/play", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mediaId: "abc" })
+    });
+
+    expect(invalidPlay.status).toBe(400);
   });
 
 });

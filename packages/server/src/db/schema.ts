@@ -90,6 +90,17 @@ export const images = sqliteTable("images", {
     .default(sql`(unixepoch() * 1000)`)
 });
 
+export const mediaFiles = sqliteTable("media_files", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  filename: text("filename").notNull(),
+  path: text("path").notNull(),
+  mimeType: text("mime_type").notNull(),
+  duration: integer("duration"),
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`)
+});
+
 export const songSections = sqliteTable("song_sections", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   songId: integer("song_id")

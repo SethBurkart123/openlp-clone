@@ -33,29 +33,40 @@ describe("LiveControls", () => {
     expect(screen.getByText(/Add at least one item to the service/i)).toBeInTheDocument();
   });
 
-  test("invokes callbacks when controls are clicked", async () => {
-    const onGoLive = vi.fn();
-    const onPrevious = vi.fn();
-    const onNext = vi.fn();
-    const onBlank = vi.fn();
+  test("shows media transport controls when media is live and invokes callbacks", async () => {
+    const onMediaPlay = vi.fn();
+    const onMediaPause = vi.fn();
+    const onMediaStop = vi.fn();
 
     render(LiveControls, {
       hasServiceItems: true,
       isConnected: true,
-      onGoLive,
-      onPrevious,
-      onNext,
-      onBlank
+      mediaIsLive: true,
+      mediaPlaybackState: "paused",
+      mediaPlaybackUpdating: false,
+      onGoLive: undefined,
+      onPrevious: undefined,
+      onNext: undefined,
+      onBlank: undefined,
+      onMediaPlay,
+      onMediaPause,
+      onMediaStop
     });
 
-    await fireEvent.click(screen.getByRole("button", { name: "Go Live" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Previous" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Blank" }));
+    expect(screen.getByRole("group", { name: "Media playback controls" })).toBeInTheDocument();
 
-    expect(onGoLive).toHaveBeenCalledTimes(1);
-    expect(onPrevious).toHaveBeenCalledTimes(1);
-    expect(onNext).toHaveBeenCalledTimes(1);
-    expect(onBlank).toHaveBeenCalledTimes(1);
+    const play = screen.getByRole("button", { name: "Play" });
+    const pause = screen.getByRole("button", { name: "Pause" });
+    const stop = screen.getByRole("button", { name: "Stop" });
+
+    expect(pause.className).toContain("active");
+
+    await fireEvent.click(play);
+    await fireEvent.click(pause);
+    await fireEvent.click(stop);
+
+    expect(onMediaPlay).toHaveBeenCalledTimes(1);
+    expect(onMediaPause).toHaveBeenCalledTimes(1);
+    expect(onMediaStop).toHaveBeenCalledTimes(1);
   });
 });

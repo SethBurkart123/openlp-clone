@@ -36,6 +36,13 @@
       "when": 1772214353404,
       "tag": "0004_stale_old_lace",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1772220309690,
+      "tag": "0005_chief_serpent_society",
+      "breakpoints": true
     }
   ]
 }

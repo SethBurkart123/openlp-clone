@@ -94,6 +94,40 @@ const parseTransitionPayload = (value: unknown): { transitionType: TransitionTyp
   return { transitionType };
 };
 
+const parseMediaId = (value: unknown): string | null => {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const trimmed = value.trim();
+
+  if (/^[1-9]\d*$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  const prefixed = trimmed.match(/^media:(\d+)$/);
+
+  if (prefixed?.[1]) {
+    return prefixed[1];
+  }
+
+  return null;
+};
+
+const parseMediaIdPayload = (value: unknown): { mediaId: string } | null => {
+  if (!isObjectRecord(value)) {
+    return null;
+  }
+
+  const mediaId = parseMediaId(value.mediaId);
+
+  if (!mediaId) {
+    return null;
+  }
+
+  return { mediaId };
+};
+
 export interface CreateLiveRoutesOptions {
   liveEngine: LiveEngine;
 }
@@ -163,6 +197,92 @@ export const createLiveRoutes = (options: CreateLiveRoutesOptions): Hono => {
       transitionDurationMs: state.transitionDurationMs,
       updatedAt: state.updatedAt
     });
+  });
+
+  app.post("/media/play", async (c) => {
+    const payload = parseMediaIdPayload(await c.req.json().catch(() => null));
+
+    if (!payload) {
+      return c.json({ error: "Invalid media play payload" }, 400);
+    }
+
+    try {
+      const state = await options.liveEngine.setMediaPlaybackState({
+        mediaId: payload.mediaId,
+        playbackState: "playing",
+        updatedAt: new Date().toISOString()
+      });
+
+      return c.json({
+        ok: true,
+        mediaPlaybackState: state.mediaPlaybackState,
+        state
+      });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Failed to play media" }, 400);
+    }
+  });
+
+  app.post("/media/pause", async (c) => {
+    const payload = await c.req.json().catch(() => ({}));
+
+    if (!isObjectRecord(payload)) {
+      return c.json({ error: "Invalid media pause payload" }, 400);
+    }
+
+    const parsed = Object.hasOwn(payload, "mediaId") ? parseMediaId(payload.mediaId) : null;
+
+    if (Object.hasOwn(payload, "mediaId") && parsed === null) {
+      return c.json({ error: "Invalid media pause payload" }, 400);
+    }
+
+    try {
+      const state = await options.liveEngine.setMediaPlaybackState({
+        mediaId: parsed ?? options.liveEngine.getMediaPlaybackState().mediaId,
+        playbackState: "paused",
+        updatedAt: new Date().toISOString()
+      });
+
+      return c.json({
+        ok: true,
+        mediaPlaybackState: state.mediaPlaybackState,
+        state
+      });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Failed to pause media" }, 400);
+    }
+  });
+
+  app.post("/media/stop", async (c) => {
+    const payload = await c.req.json().catch(() => ({}));
+
+    if (!isObjectRecord(payload)) {
+      return c.json({ error: "Invalid media stop payload" }, 400);
+    }
+
+    if (Object.hasOwn(payload, "mediaId") && payload.mediaId !== null) {
+      const mediaId = parseMediaId(payload.mediaId);
+
+      if (mediaId === null) {
+        return c.json({ error: "Invalid media stop payload" }, 400);
+      }
+    }
+
+    try {
+      const state = await options.liveEngine.setMediaPlaybackState({
+        mediaId: null,
+        playbackState: "stopped",
+        updatedAt: new Date().toISOString()
+      });
+
+      return c.json({
+        ok: true,
+        mediaPlaybackState: state.mediaPlaybackState,
+        state
+      });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Failed to stop media" }, 400);
+    }
   });
 
   return app;

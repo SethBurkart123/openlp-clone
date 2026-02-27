@@ -255,7 +255,7 @@ describe("service persistence routes", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        pluginType: "media",
+        pluginType: "legacy-media",
         contentId: "media-clip-001",
         themeId: null
       })
@@ -287,12 +287,12 @@ describe("service persistence routes", () => {
       };
     };
 
-    const mediaItem = previewBody.preview.items.find((item) => item.pluginType === "media");
+    const legacyItem = previewBody.preview.items.find((item) => item.pluginType === "legacy-media");
 
-    expect(mediaItem).toBeDefined();
-    expect(mediaItem?.contentId).toBe("media-clip-001");
-    expect(mediaItem?.hasWarning).toBe(false);
-    expect(mediaItem?.warnings).toEqual([]);
+    expect(legacyItem).toBeDefined();
+    expect(legacyItem?.contentId).toBe("media-clip-001");
+    expect(legacyItem?.hasWarning).toBe(false);
+    expect(legacyItem?.warnings).toEqual([]);
     expect(previewBody.preview.warningCount).toBe(0);
   });
 

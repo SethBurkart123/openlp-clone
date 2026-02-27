@@ -7,11 +7,17 @@
     isBlanked?: boolean;
     transitionType?: TransitionType;
     transitionUpdating?: boolean;
+    mediaIsLive?: boolean;
+    mediaPlaybackState?: "playing" | "paused" | "stopped";
+    mediaPlaybackUpdating?: boolean;
     onTransitionChange?: (transitionType: TransitionType) => void;
     onGoLive?: () => void;
     onPrevious?: () => void;
     onNext?: () => void;
     onBlank?: () => void;
+    onMediaPlay?: () => void;
+    onMediaPause?: () => void;
+    onMediaStop?: () => void;
   }
 
   let {
@@ -20,15 +26,22 @@
     isBlanked = false,
     transitionType = TransitionType.Fade,
     transitionUpdating = false,
+    mediaIsLive = false,
+    mediaPlaybackState = "stopped",
+    mediaPlaybackUpdating = false,
     onTransitionChange,
     onGoLive,
     onPrevious,
     onNext,
-    onBlank
+    onBlank,
+    onMediaPlay,
+    onMediaPause,
+    onMediaStop
   }: Props = $props();
 
   const canGoLive = $derived.by(() => hasServiceItems && isConnected);
   const canNavigate = $derived.by(() => hasServiceItems && isConnected);
+  const canControlMedia = $derived.by(() => mediaIsLive && isConnected && !mediaPlaybackUpdating);
   const transitionOptions = [
     { value: "fade", label: "Fade" },
     { value: "cut", label: "Cut" },
@@ -81,6 +94,38 @@
       {isBlanked ? "Unblank" : "Blank"}
     </button>
   </div>
+
+  {#if mediaIsLive}
+    <div class="media-controls" role="group" aria-label="Media playback controls">
+      <p class="media-label">Media Transport</p>
+      <div class="controls-row">
+        <button
+          type="button"
+          class:active={mediaPlaybackState === "playing"}
+          disabled={!canControlMedia}
+          onclick={() => onMediaPlay?.()}
+        >
+          Play
+        </button>
+        <button
+          type="button"
+          class:active={mediaPlaybackState === "paused"}
+          disabled={!canControlMedia}
+          onclick={() => onMediaPause?.()}
+        >
+          Pause
+        </button>
+        <button
+          type="button"
+          class:active={mediaPlaybackState === "stopped"}
+          disabled={!canControlMedia}
+          onclick={() => onMediaStop?.()}
+        >
+          Stop
+        </button>
+      </div>
+    </div>
+  {/if}
 
   {#if !hasServiceItems}
     <p class="hint">Add at least one item to the service before going live.</p>
@@ -144,6 +189,22 @@
     gap: 0.5rem;
   }
 
+  .media-controls {
+    margin-top: 0.45rem;
+    border-top: 1px solid #1f2937;
+    padding-top: 0.55rem;
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .media-label {
+    margin: 0;
+    color: #cbd5e1;
+    font-size: 0.8rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
   button {
     border: 1px solid #334155;
     border-radius: 0.5rem;
@@ -152,6 +213,13 @@
     font: inherit;
     padding: 0.45rem 0.8rem;
     cursor: pointer;
+  }
+
+  button.active {
+    background: #0ea5e9;
+    border-color: #0284c7;
+    color: #082f49;
+    font-weight: 700;
   }
 
   button:disabled {

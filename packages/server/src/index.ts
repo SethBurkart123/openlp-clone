@@ -7,6 +7,7 @@ import { createServiceStore } from "./services/store";
 import { createCustomSlidesStore } from "./plugins/custom-slides-store";
 import { createSongsStore } from "./plugins/songs-store";
 import { createImagesStore } from "./plugins/images-store";
+import { createMediaStore } from "./plugins/media-store";
 
 const port = Number(Bun.env.PORT ?? 4100);
 const databaseConnection = initializeDatabase();
@@ -24,6 +25,7 @@ const { app, loadDefaultPlugins } = createApp({
   customSlidesStore: createCustomSlidesStore(databaseConnection.db),
   songsStore: createSongsStore(databaseConnection.db),
   imagesStore: createImagesStore(databaseConnection.db),
+  mediaStore: createMediaStore(databaseConnection.db),
   pluginManager
 });
 

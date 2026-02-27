@@ -27,6 +27,7 @@
   const customSlidesEndpoint = "/api/plugins/custom-slides";
   const songsEndpoint = "/api/plugins/songs";
   const imagesEndpoint = "/api/plugins/images";
+  const mediaEndpoint = "/api/plugins/media";
   const themesEndpoint = "/api/themes";
   const servicesEndpoint = "/api/services";
   const liveEndpoint = "/api/live";
@@ -35,6 +36,7 @@
   const customSlidesPluginId = "custom-slides";
   const songsPluginId = "songs";
   const imagesPluginId = "images";
+  const mediaPluginId = "media";
   const songSectionTypeOrder: SongSectionType[] = ["verse", "chorus", "bridge", "pre-chorus", "tag", "intro", "outro"];
 
   const initialLiveState: ControlLiveState = {
@@ -42,7 +44,12 @@
     slide: null,
     blanked: false,
     transitionType: TransitionType.Fade,
-    transitionDurationMs: 300
+    transitionDurationMs: 300,
+    mediaPlaybackState: {
+      mediaId: null,
+      playbackState: "stopped",
+      updatedAt: new Date(0).toISOString()
+    }
   };
 
   const fallbackPlugin: PluginSummary = {
@@ -69,6 +76,14 @@
     description: "Upload images and organize them into groups"
   };
 
+  const fallbackMediaPlugin: PluginSummary = {
+    id: mediaPluginId,
+    name: mediaPluginId,
+    version: "0.1.0",
+    label: "Media",
+    description: "Upload video and audio files"
+  };
+
   const defaultLibraryTitlesByPlugin: Record<string, string[]> = {
     "custom-slides": ["Welcome", "Announcements", "Benediction"],
     songs: ["Amazing Grace", "How Great Is Our God", "Doxology"],
@@ -91,6 +106,10 @@
       }
     | {
         type: "delete-image";
+        item: LibraryItemSummary;
+      }
+    | {
+        type: "delete-media";
         item: LibraryItemSummary;
       }
     | {
@@ -144,6 +163,16 @@
     sections: SongApiSection[];
   }
 
+  interface MediaApiRecord {
+    id: string;
+    filename: string;
+    path: string;
+    mimeType: string;
+    mediaType: "video" | "audio";
+    duration: number | null;
+    createdAt: string;
+  }
+
   type SongSectionType = "verse" | "chorus" | "bridge" | "pre-chorus" | "tag" | "intro" | "outro";
 
   interface ServiceItemsSnapshot {
@@ -184,6 +213,26 @@
     confirmLabel: string;
   }
 
+  const normalizeMediaId = (value: string | null | undefined): string | null => {
+    if (typeof value !== "string") {
+      return null;
+    }
+
+    const trimmed = value.trim();
+
+    if (/^[1-9]\d*$/.test(trimmed)) {
+      return trimmed;
+    }
+
+    const prefixed = trimmed.match(/^media:(\d+)$/);
+
+    if (prefixed?.[1]) {
+      return prefixed[1];
+    }
+
+    return null;
+  };
+
   let plugins = $state<PluginSummary[]>([]);
   let selectedPluginId = $state<string | null>(null);
   let libraryItemsByPlugin = $state<Record<string, LibraryItemSummary[]>>({});
@@ -218,6 +267,7 @@
   let songsSaving = $state(false);
   let deletingSongId = $state<string | null>(null);
   let deletingImageId = $state<string | null>(null);
+  let deletingMediaId = $state<string | null>(null);
   let songsSearchQuery = $state("");
   let songsSearchRequestSequence = 0;
 
@@ -251,6 +301,7 @@
   let websocket: WebSocket | null = null;
   let reconnectTimer = $state<ReturnType<typeof setTimeout> | null>(null);
   let transitionUpdating = $state(false);
+  let mediaPlaybackUpdating = $state(false);
 
   const getOrCreateControlClientId = (): string => {
     const storageKey = "worship-presenter.control-client-id";
@@ -311,6 +362,14 @@
     if (pendingConfirmationAction.type === "delete-image") {
       return {
         title: "Confirm image deletion",
+        message: `Delete "${pendingConfirmationAction.item.title}"? This cannot be undone.`,
+        confirmLabel: "Delete"
+      };
+    }
+
+    if (pendingConfirmationAction.type === "delete-media") {
+      return {
+        title: "Confirm media deletion",
         message: `Delete "${pendingConfirmationAction.item.title}"? This cannot be undone.`,
         confirmLabel: "Delete"
       };
@@ -377,6 +436,20 @@
       }
 
       const fallbackKey = `${imagesPluginId}:images:${item.contentId}`;
+
+      if (contentTitleById[fallbackKey]) {
+        return contentTitleById[fallbackKey]!;
+      }
+    }
+
+    if (item.pluginType === mediaPluginId) {
+      const directKey = `${mediaPluginId}:${item.contentId}`;
+
+      if (contentTitleById[directKey]) {
+        return contentTitleById[directKey]!;
+      }
+
+      const fallbackKey = `${mediaPluginId}:media:${item.contentId}`;
 
       if (contentTitleById[fallbackKey]) {
         return contentTitleById[fallbackKey]!;
@@ -547,6 +620,17 @@
     }));
   };
 
+  interface LoadCustomSlidesLibraryOptions {
+    surfaceErrors?: boolean;
+    preserveExisting?: boolean;
+    failureMessagePrefix?: string;
+  }
+
+  interface LoadCustomSlidesLibraryResult {
+    ok: boolean;
+    items: LibraryItemSummary[];
+  }
+
   interface LoadSongsLibraryOptions {
     query?: string;
     surfaceErrors?: boolean;
@@ -559,16 +643,105 @@
     items: LibraryItemSummary[];
   }
 
-  interface LoadCustomSlidesLibraryOptions {
+  interface LoadMediaLibraryOptions {
     surfaceErrors?: boolean;
     preserveExisting?: boolean;
     failureMessagePrefix?: string;
   }
 
-  interface LoadCustomSlidesLibraryResult {
+  interface LoadMediaLibraryResult {
     ok: boolean;
     items: LibraryItemSummary[];
   }
+
+  const toMediaLibraryItem = (media: MediaApiRecord): LibraryItemSummary => {
+    const mediaLabel = media.mediaType === "video" ? "Video" : "Audio";
+
+    return {
+      id: media.id,
+      title: media.filename,
+      pluginType: mediaPluginId,
+      slideCount: 1,
+      createdAt: media.createdAt,
+      updatedAt: media.createdAt,
+      kind: media.mediaType,
+      mimeType: media.mimeType,
+      mediaType: media.mediaType,
+      mediaTypeLabel: mediaLabel,
+      durationSeconds: media.duration,
+      thumbnailUrl: media.mediaType === "video" ? media.path : undefined
+    };
+  };
+
+  const applyMediaLibraryItems = (items: LibraryItemSummary[]) => {
+    libraryItemsByPlugin = {
+      ...libraryItemsByPlugin,
+      [mediaPluginId]: items
+    };
+
+    const nextTitles = { ...contentTitleById };
+
+    Object.keys(nextTitles).forEach((key) => {
+      if (key.startsWith(`${mediaPluginId}:`)) {
+        delete nextTitles[key];
+      }
+    });
+
+    items.forEach((item) => {
+      nextTitles[`${mediaPluginId}:${item.id}`] = item.title;
+    });
+
+    contentTitleById = nextTitles;
+  };
+
+  const removeMediaLibraryItem = (mediaId: string): LibraryItemSummary[] => {
+    const existing = libraryItemsByPlugin[mediaPluginId] ?? [];
+    const next = existing.filter((item) => item.id !== mediaId);
+    applyMediaLibraryItems(next);
+    return existing;
+  };
+
+  const loadMediaLibrary = async (options: LoadMediaLibraryOptions = {}): Promise<LoadMediaLibraryResult> => {
+    const { surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
+
+    try {
+      const response = await fetch(mediaEndpoint, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to load media (${response.status})`);
+      }
+
+      const payload = (await response.json()) as {
+        media?: MediaApiRecord[];
+      };
+
+      const mapped = (payload.media ?? []).map((media) => toMediaLibraryItem(media));
+      applyMediaLibraryItems(mapped);
+
+      return {
+        ok: true,
+        items: mapped
+      };
+    } catch (error) {
+      if (!preserveExisting) {
+        applyMediaLibraryItems([]);
+      }
+
+      if (surfaceErrors) {
+        const message = error instanceof Error ? error.message : "Unknown error";
+        serviceMessage = `${failureMessagePrefix ?? "Could not refresh media library"}: ${message}.`;
+      }
+
+      return {
+        ok: false,
+        items: libraryItemsByPlugin[mediaPluginId] ?? []
+      };
+    }
+  };
 
   interface LoadImagesLibraryOptions {
     surfaceErrors?: boolean;
@@ -732,7 +905,7 @@
     const nextItems: Record<string, LibraryItemSummary[]> = {};
 
     nextPlugins.forEach((plugin) => {
-      if (plugin.id === customSlidesPluginId || plugin.id === songsPluginId || plugin.id === imagesPluginId) {
+      if (plugin.id === customSlidesPluginId || plugin.id === songsPluginId || plugin.id === imagesPluginId || plugin.id === mediaPluginId) {
         nextItems[plugin.id] = libraryItemsByPlugin[plugin.id] ?? [];
         return;
       }
@@ -754,7 +927,9 @@
               ? `${songsPluginId}:${item.id}`
               : item.pluginType === imagesPluginId
                 ? `${imagesPluginId}:${item.id}`
-                : item.id;
+                : item.pluginType === mediaPluginId
+                  ? `${mediaPluginId}:${item.id}`
+                  : item.id;
         nextTitles[contentKey] = item.title;
       });
 
@@ -1507,7 +1682,9 @@
             ? `${songsPluginId}:${item.contentId}`
             : item.pluginType === imagesPluginId
               ? `${imagesPluginId}:${item.contentId}`
-              : item.contentId;
+              : item.pluginType === mediaPluginId
+                ? `${mediaPluginId}:${item.contentId}`
+                : item.contentId;
 
       nextTitles[contentKey] = item.title;
     });
@@ -1794,7 +1971,9 @@
             ? `${songsPluginId}:${input.contentId}`
             : input.pluginType === imagesPluginId
               ? `${imagesPluginId}:${input.contentId}`
-              : input.contentId;
+              : input.pluginType === mediaPluginId
+                ? `${mediaPluginId}:${input.contentId}`
+                : input.contentId;
 
       contentTitleById = {
         ...contentTitleById,
@@ -2092,6 +2271,116 @@
     void callLiveAction("/blank").catch((error) => {
       serviceMessage = error instanceof Error ? error.message : "Could not toggle blank output.";
     });
+  };
+
+  const callMediaPlaybackAction = async (
+    action: "play" | "pause" | "stop",
+    mediaId: string | null
+  ): Promise<void> => {
+    mediaPlaybackUpdating = true;
+
+    try {
+      const normalizedMediaId = normalizeMediaId(mediaId);
+
+      const response = await fetch(`${liveEndpoint}/media/${action}`, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify(normalizedMediaId ? { mediaId: normalizedMediaId } : {})
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to ${action} media (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const payload = (await readJsonSafely(response)) as {
+        state?: unknown;
+      } | null;
+
+      if (payload?.state) {
+        const parsed = parseIncomingState(payload.state);
+
+        if (parsed) {
+          liveState = parsed;
+        }
+      }
+
+      const message =
+        action === "play"
+          ? "Media playback started."
+          : action === "pause"
+            ? "Media playback paused."
+            : "Media playback stopped.";
+
+      serviceMessage = message;
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : `Could not ${action} media playback.`;
+    } finally {
+      mediaPlaybackUpdating = false;
+    }
+  };
+
+  const handleMediaPlay = () => {
+    if (!liveState.isLive && liveState.state !== "live") {
+      serviceMessage = "Go live with a media item before pressing play.";
+      return;
+    }
+
+    if (liveState.slide?.pluginType !== mediaPluginId) {
+      serviceMessage = "Play controls are only available when media is live.";
+      return;
+    }
+
+    const mediaId =
+      normalizeMediaId(typeof liveState.slide.contentId === "string" ? liveState.slide.contentId : null) ??
+      normalizeMediaId(liveState.mediaPlaybackState?.mediaId ?? null);
+
+    if (!mediaId) {
+      serviceMessage = "No media item selected for playback.";
+      return;
+    }
+
+    void callMediaPlaybackAction("play", mediaId);
+  };
+
+  const handleMediaPause = () => {
+    if (!liveState.isLive && liveState.state !== "live") {
+      serviceMessage = "Go live with a media item before pressing pause.";
+      return;
+    }
+
+    if (liveState.slide?.pluginType !== mediaPluginId) {
+      serviceMessage = "Pause controls are only available when media is live.";
+      return;
+    }
+
+    const mediaId =
+      normalizeMediaId(liveState.mediaPlaybackState?.mediaId ?? null) ??
+      normalizeMediaId(typeof liveState.slide?.contentId === "string" ? liveState.slide.contentId : null);
+
+    if (!mediaId) {
+      serviceMessage = "No media item selected for playback.";
+      return;
+    }
+
+    void callMediaPlaybackAction("pause", mediaId);
+  };
+
+  const handleMediaStop = () => {
+    if (!liveState.isLive && liveState.state !== "live") {
+      serviceMessage = "Go live with a media item before pressing stop.";
+      return;
+    }
+
+    if (liveState.slide?.pluginType !== mediaPluginId) {
+      serviceMessage = "Stop controls are only available when media is live.";
+      return;
+    }
+
+    void callMediaPlaybackAction("stop", null);
   };
 
   const handleTransitionChange = async (transitionType: TransitionType) => {
@@ -2817,6 +3106,129 @@
     }
   };
 
+  const confirmDeleteMedia = async (item: LibraryItemSummary) => {
+    deletingMediaId = item.id;
+    const previousItems = removeMediaLibraryItem(item.id);
+
+    try {
+      const response = await fetch(`${mediaEndpoint}/${item.id}`, {
+        method: "DELETE",
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to delete media (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const refreshResult = await loadMediaLibrary({
+        surfaceErrors: true,
+        preserveExisting: true,
+        failureMessagePrefix: `Deleted ${item.title}, but media refresh failed`
+      });
+
+      if (!refreshResult.ok) {
+        return;
+      }
+
+      if (refreshResult.items.some((libraryItem: LibraryItemSummary) => libraryItem.id === item.id)) {
+        applyMediaLibraryItems(previousItems);
+        serviceMessage = `Delete completed, but ${item.title} is still visible. Please retry or reload.`;
+        return;
+      }
+
+      serviceMessage = `Deleted ${item.title}.`;
+    } catch (error) {
+      applyMediaLibraryItems(previousItems);
+      serviceMessage = error instanceof Error ? error.message : "Could not delete this media item.";
+    } finally {
+      deletingMediaId = null;
+    }
+  };
+
+  const uploadMedia = async () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "video/*,audio/*";
+    input.multiple = false;
+
+    await new Promise<void>((resolve) => {
+      input.addEventListener(
+        "change",
+        () => {
+          resolve();
+        },
+        { once: true }
+      );
+
+      input.click();
+    });
+
+    const selected = input.files?.[0];
+
+    if (!selected) {
+      return;
+    }
+
+    addingContentId = "media:upload";
+    serviceMessage = null;
+
+    const optimisticId = `temp-media:${crypto.randomUUID()}`;
+    const optimisticTimestamp = new Date().toISOString();
+    const mimeType = selected.type.toLowerCase();
+    const mediaType: "video" | "audio" = mimeType.startsWith("video/") ? "video" : "audio";
+    const optimisticItem: LibraryItemSummary = {
+      id: optimisticId,
+      title: selected.name,
+      pluginType: mediaPluginId,
+      slideCount: 1,
+      createdAt: optimisticTimestamp,
+      updatedAt: optimisticTimestamp,
+      kind: mediaType,
+      mediaType,
+      mediaTypeLabel: mediaType === "video" ? "Video" : "Audio",
+      mimeType: selected.type,
+      durationSeconds: null
+    };
+
+    const existing = libraryItemsByPlugin[mediaPluginId] ?? [];
+    applyMediaLibraryItems([optimisticItem, ...existing]);
+
+    try {
+      const formData = new FormData();
+      formData.set("file", selected);
+
+      const response = await fetch(`${mediaEndpoint}/upload`, {
+        method: "POST",
+        body: formData
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to upload media (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const refreshResult = await loadMediaLibrary({
+        surfaceErrors: true,
+        preserveExisting: true,
+        failureMessagePrefix: `Uploaded ${selected.name}, but media refresh failed`
+      });
+
+      if (!refreshResult.ok) {
+        return;
+      }
+
+      serviceMessage = `Uploaded ${selected.name}.`;
+    } catch (error) {
+      applyMediaLibraryItems(existing);
+      serviceMessage = error instanceof Error ? error.message : "Could not upload media.";
+    } finally {
+      addingContentId = null;
+    }
+  };
+
   const openCreateManagedLibraryItem = () => {
     if (selectedPluginId === songsPluginId) {
       openCreateSongsEditor();
@@ -2825,6 +3237,11 @@
 
     if (selectedPluginId === imagesPluginId) {
       void uploadImage();
+      return;
+    }
+
+    if (selectedPluginId === mediaPluginId) {
+      void uploadMedia();
       return;
     }
 
@@ -2837,7 +3254,7 @@
       return;
     }
 
-    if (item.pluginType === imagesPluginId) {
+    if (item.pluginType === imagesPluginId || item.pluginType === mediaPluginId) {
       return;
     }
 
@@ -2852,6 +3269,11 @@
 
     if (item.pluginType === imagesPluginId) {
       deleteImage(item);
+      return;
+    }
+
+    if (item.pluginType === mediaPluginId) {
+      deleteMedia(item);
       return;
     }
 
@@ -2876,6 +3298,17 @@
 
     pendingConfirmationAction = {
       type: "delete-image",
+      item
+    };
+  };
+
+  const deleteMedia = (item: LibraryItemSummary) => {
+    if (deletingMediaId) {
+      return;
+    }
+
+    pendingConfirmationAction = {
+      type: "delete-media",
       item
     };
   };
@@ -2921,6 +3354,11 @@
       return;
     }
 
+    if (pendingAction.type === "delete-media") {
+      await confirmDeleteMedia(pendingAction.item);
+      return;
+    }
+
     await confirmDeleteTheme(pendingAction.themeId, pendingAction.title);
   };
 
@@ -2941,9 +3379,12 @@
       };
 
       const fetchedPlugins = payload.plugins ?? [];
-      plugins = fetchedPlugins.length > 0 ? fetchedPlugins : [fallbackPlugin, fallbackSongsPlugin, fallbackImagesPlugin];
+      plugins =
+        fetchedPlugins.length > 0
+          ? fetchedPlugins
+          : [fallbackPlugin, fallbackSongsPlugin, fallbackImagesPlugin, fallbackMediaPlugin];
     } catch {
-      plugins = [fallbackPlugin, fallbackSongsPlugin, fallbackImagesPlugin];
+      plugins = [fallbackPlugin, fallbackSongsPlugin, fallbackImagesPlugin, fallbackMediaPlugin];
     }
 
     if (!plugins.some((plugin) => plugin.id === customSlidesPluginId)) {
@@ -2958,8 +3399,17 @@
       plugins = [...plugins, fallbackImagesPlugin];
     }
 
+    if (!plugins.some((plugin) => plugin.id === mediaPluginId)) {
+      plugins = [...plugins, fallbackMediaPlugin];
+    }
+
     refreshLibraryItems(plugins);
-    await Promise.all([loadCustomSlidesLibrary(), loadSongsLibrary({ query: songsSearchQuery }), loadImagesLibrary()]);
+    await Promise.all([
+      loadCustomSlidesLibrary(),
+      loadSongsLibrary({ query: songsSearchQuery }),
+      loadImagesLibrary(),
+      loadMediaLibrary()
+    ]);
 
     if (!selectedPluginId || !plugins.some((plugin) => plugin.id === selectedPluginId)) {
       selectedPluginId = plugins[0]?.id ?? null;
@@ -2994,9 +3444,66 @@
       return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fallback;
     };
 
+    const parseMediaPlaybackState = (
+      value: unknown
+    ): { mediaId: string | null; playbackState: "playing" | "paused" | "stopped"; updatedAt: string } | undefined => {
+      if (typeof value !== "object" || value === null) {
+        return undefined;
+      }
+
+      const record = value as Record<string, unknown>;
+      const mediaId = typeof record.mediaId === "string" ? record.mediaId.trim() : record.mediaId === null ? null : null;
+      const playbackState = record.playbackState;
+
+      if (playbackState !== "playing" && playbackState !== "paused" && playbackState !== "stopped") {
+        return undefined;
+      }
+
+      const updatedAt =
+        typeof record.updatedAt === "string" && record.updatedAt.trim().length > 0
+          ? record.updatedAt
+          : new Date().toISOString();
+
+      return {
+        mediaId,
+        playbackState,
+        updatedAt
+      };
+    };
+
+    const rawSlide = Object.hasOwn(candidate, "slide") ? candidate.slide : null;
+    const slideRecord =
+      typeof rawSlide === "object" && rawSlide !== null
+        ? (rawSlide as {
+            id?: unknown;
+            pluginType?: unknown;
+            contentId?: unknown;
+            title?: unknown;
+            text?: unknown;
+            content?: unknown;
+            html?: unknown;
+            [key: string]: unknown;
+          })
+        : null;
+
+    const normalizedSlide = slideRecord
+      ? {
+          ...slideRecord,
+          ...(typeof slideRecord.id === "string" ? { id: slideRecord.id } : { id: undefined }),
+          ...(typeof slideRecord.pluginType === "string"
+            ? { pluginType: slideRecord.pluginType }
+            : { pluginType: undefined }),
+          ...(typeof slideRecord.contentId === "string" ? { contentId: slideRecord.contentId } : { contentId: undefined }),
+          ...(typeof slideRecord.title === "string" ? { title: slideRecord.title } : { title: undefined }),
+          ...(typeof slideRecord.text === "string" ? { text: slideRecord.text } : { text: undefined }),
+          ...(Object.hasOwn(slideRecord, "content") ? { content: slideRecord.content } : {}),
+          ...(typeof slideRecord.html === "string" ? { html: slideRecord.html } : { html: undefined })
+        }
+      : null;
+
     return {
       state: candidate.state,
-      slide: Object.hasOwn(candidate, "slide") ? candidate.slide : null,
+      slide: normalizedSlide,
       blanked: candidate.blanked,
       isLive: typeof candidate.isLive === "boolean" ? candidate.isLive : candidate.state === "live",
       transitionType:
@@ -3011,6 +3518,7 @@
       currentItemId: readStringOrNull(candidate.currentItemId),
       currentItemIndex: readIntegerOrFallback(candidate.currentItemIndex, 0),
       currentSlideIndex: readIntegerOrFallback(candidate.currentSlideIndex, 0),
+      mediaPlaybackState: parseMediaPlaybackState(candidate.mediaPlaybackState),
       updatedAt: readStringOrNull(candidate.updatedAt) ?? undefined
     };
   };
@@ -3333,8 +3841,8 @@
       {selectedPluginId}
       {libraryItemsByPlugin}
       {addingContentId}
-      managePluginIds={[customSlidesPluginId, songsPluginId, imagesPluginId]}
-      deletingContentId={deletingCustomSlidesId ?? deletingSongId ?? deletingImageId}
+      managePluginIds={[customSlidesPluginId, songsPluginId, imagesPluginId, mediaPluginId]}
+      deletingContentId={deletingCustomSlidesId ?? deletingSongId ?? deletingImageId ?? deletingMediaId}
       songSearchQuery={songsSearchQuery}
       imageGroupOptions={imageGroupOptions}
       {assigningImageId}
@@ -3409,12 +3917,18 @@
       isConnected={isConnected}
       isBlanked={liveState.blanked}
       transitionType={liveState.transitionType ?? TransitionType.Fade}
+      mediaIsLive={liveState.slide?.pluginType === mediaPluginId}
+      mediaPlaybackState={liveState.mediaPlaybackState?.playbackState ?? "stopped"}
+      mediaPlaybackUpdating={mediaPlaybackUpdating}
       {transitionUpdating}
       onTransitionChange={handleTransitionChange}
       onGoLive={handleGoLive}
       onPrevious={handlePrevious}
       onNext={handleNext}
       onBlank={handleBlank}
+      onMediaPlay={handleMediaPlay}
+      onMediaPause={handleMediaPause}
+      onMediaStop={handleMediaStop}
     />
   </main>
 </div>

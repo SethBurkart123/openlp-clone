@@ -7,6 +7,8 @@ import { createSongsRoutes } from "./songs-routes";
 import type { SongsStore } from "./songs-store";
 import { createImagesRoutes } from "./images-routes";
 import type { ImagesStore } from "./images-store";
+import { createMediaRoutes } from "./media-routes";
+import type { MediaStore } from "./media-store";
 
 interface PluginSummary {
   id: string;
@@ -41,7 +43,9 @@ export interface CreatePluginRoutesOptions {
   customSlidesStore?: CustomSlidesStore;
   songsStore?: SongsStore;
   imagesStore?: ImagesStore;
+  mediaStore?: MediaStore;
   imagesMediaDirectory?: string;
+  mediaMediaDirectory?: string;
 }
 
 export const createPluginRoutes = (options: CreatePluginRoutesOptions): Hono => {
@@ -76,6 +80,16 @@ export const createPluginRoutes = (options: CreatePluginRoutesOptions): Hono => 
       createImagesRoutes({
         imagesStore: options.imagesStore,
         ...(options.imagesMediaDirectory ? { mediaDirectory: options.imagesMediaDirectory } : {})
+      })
+    );
+  }
+
+  if (options.mediaStore) {
+    app.route(
+      "/media",
+      createMediaRoutes({
+        mediaStore: options.mediaStore,
+        ...(options.mediaMediaDirectory ? { mediaDirectory: options.mediaMediaDirectory } : {})
       })
     );
   }

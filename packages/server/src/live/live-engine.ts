@@ -10,16 +10,30 @@ import {
 import { renderCustomSlide } from "@worship-presenter/plugin-custom-slides";
 import { renderSongSlide } from "@worship-presenter/plugin-songs";
 import { renderImageSlide } from "@worship-presenter/plugin-images";
+import { renderMediaSlide } from "@worship-presenter/plugin-media";
 import type { PluginManager } from "../plugin-manager";
 import type { ServiceStore, ServiceWithItems, ServiceItemRecord } from "../services/store";
 import type { ThemeStore } from "../themes/store";
 import type { CustomSlidesStore } from "../plugins/custom-slides-store";
+import type { MediaStore } from "../plugins/media-store";
 import {
   createLiveStateMessage,
   type WebSocketSyncEngine
 } from "../websocket/sync-engine";
 
 const PRELOAD_MESSAGE_TYPE = "slide:preload";
+
+interface MediaPlaybackState {
+  mediaId: string | null;
+  playbackState: "playing" | "paused" | "stopped";
+  updatedAt: string;
+}
+
+const createStoppedMediaPlaybackState = (updatedAt: string = new Date(0).toISOString()): MediaPlaybackState => ({
+  mediaId: null,
+  playbackState: "stopped",
+  updatedAt
+});
 
 export interface LiveSlide {
   id: string;
@@ -46,6 +60,7 @@ export interface LiveEngineState {
   state: "idle" | "live";
   isLive: boolean;
   isBlanked: boolean;
+  mediaPlaybackState: MediaPlaybackState;
   transitionType: TransitionType;
   transitionDurationMs: number;
   currentServiceId: string | null;
@@ -79,6 +94,7 @@ export interface LiveEngineDependencies {
   pluginManager: Pick<PluginManager, "resolveSlides">;
   syncEngine: WebSocketSyncEngine;
   customSlidesStore?: Pick<CustomSlidesStore, "getSlideSetById">;
+  mediaStore?: Pick<MediaStore, "getMediaFileById">;
 }
 
 interface ResolvedServiceItemSlides {
@@ -151,6 +167,22 @@ const parseCustomSlidesSetId = (contentId: string): string | null => {
   }
 
   const prefixed = contentId.match(/^custom-slides:(\d+)$/);
+
+  if (prefixed?.[1]) {
+    return prefixed[1];
+  }
+
+  return null;
+};
+
+const parseMediaContentId = (contentId: string): string | null => {
+  const trimmed = contentId.trim();
+
+  if (/^[0-9]+$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  const prefixed = trimmed.match(/^media:(\d+)$/);
 
   if (prefixed?.[1]) {
     return prefixed[1];
@@ -249,12 +281,14 @@ export class LiveEngine {
   private readonly themeStore: LiveEngineDependencies["themeStore"];
   private readonly pluginManager: LiveEngineDependencies["pluginManager"];
   private readonly customSlidesStore: LiveEngineDependencies["customSlidesStore"];
+  private readonly mediaStore: LiveEngineDependencies["mediaStore"];
   private readonly syncEngine: WebSocketSyncEngine;
 
   private state: LiveEngineState = {
     state: "idle",
     isLive: false,
     isBlanked: false,
+    mediaPlaybackState: createStoppedMediaPlaybackState(),
     transitionType: DEFAULT_TRANSITION_TYPE,
     transitionDurationMs: TRANSITION_DURATION_MS,
     currentServiceId: null,
@@ -271,6 +305,7 @@ export class LiveEngine {
     this.themeStore = dependencies.themeStore;
     this.pluginManager = dependencies.pluginManager;
     this.customSlidesStore = dependencies.customSlidesStore;
+    this.mediaStore = dependencies.mediaStore;
     this.syncEngine = dependencies.syncEngine;
   }
 
@@ -436,6 +471,52 @@ export class LiveEngine {
     return this.getState();
   }
 
+  public getMediaPlaybackState(): MediaPlaybackState {
+    return { ...this.state.mediaPlaybackState };
+  }
+
+  public async setMediaPlaybackState(nextPlaybackState: MediaPlaybackState): Promise<LiveEngineState> {
+    const requestedMediaId = nextPlaybackState.mediaId?.trim() || null;
+    const playbackState = nextPlaybackState.playbackState;
+    const updatedAt = nextPlaybackState.updatedAt.trim().length > 0 ? nextPlaybackState.updatedAt : new Date().toISOString();
+
+    const currentSlide = this.state.slide;
+    const currentSlideMediaId = currentSlide?.pluginType === "media" ? parseMediaContentId(currentSlide.contentId) : null;
+    const targetMediaId = requestedMediaId ?? currentSlideMediaId;
+
+    let mediaSlide: LiveSlide | null = null;
+
+    if (targetMediaId !== null) {
+      const mediaRecord = await this.mediaStore?.getMediaFileById(targetMediaId);
+
+      if (!mediaRecord) {
+        throw new Error("Media not found");
+      }
+
+      if (!currentSlide || currentSlide.pluginType !== "media" || currentSlideMediaId !== targetMediaId) {
+        throw new Error("Media item is not currently live");
+      }
+
+      mediaSlide = await this.buildMediaPlaybackSlide(currentSlide, mediaRecord, playbackState);
+    } else if (playbackState !== "stopped") {
+      throw new Error("Media item is not currently live");
+    }
+
+    this.state = {
+      ...this.state,
+      mediaPlaybackState: {
+        mediaId: playbackState === "stopped" ? null : targetMediaId,
+        playbackState,
+        updatedAt
+      },
+      ...(mediaSlide ? { slide: mediaSlide } : {}),
+      updatedAt: new Date().toISOString()
+    };
+
+    this.broadcastLiveState();
+    return this.getState();
+  }
+
   private async applyPosition(options: {
     service: ServiceWithItems;
     itemIndex: number;
@@ -456,10 +537,29 @@ export class LiveEngine {
         ? null
         : await this.createSlide(options.service, nextPosition.resolvedItem, nextPosition.slideIndex);
 
+    const resolvedMediaId =
+      resolvedItem.item.pluginType === "media" ? parseMediaContentId(resolvedItem.item.contentId) : null;
+
+    const nextPlaybackState =
+      resolvedItem.item.pluginType === "media" && resolvedMediaId
+        ? {
+            mediaId: resolvedMediaId,
+            playbackState:
+              this.state.mediaPlaybackState.mediaId === resolvedMediaId
+                ? this.state.mediaPlaybackState.playbackState
+                : "playing",
+            updatedAt:
+              this.state.mediaPlaybackState.mediaId === resolvedMediaId
+                ? this.state.mediaPlaybackState.updatedAt
+                : new Date().toISOString()
+          }
+        : this.state.mediaPlaybackState;
+
     this.state = {
       state: "live",
       isLive: true,
       isBlanked: options.blanked,
+      mediaPlaybackState: nextPlaybackState,
       transitionType: this.state.transitionType,
       transitionDurationMs: this.state.transitionDurationMs,
       currentServiceId: options.service.id,
@@ -600,6 +700,41 @@ export class LiveEngine {
         },
         theme
       );
+    } else if (item.pluginType === "media") {
+      const mediaContent = typeof resolved.content === "object" && resolved.content !== null ? (resolved.content as Record<string, unknown>) : {};
+      const mediaIdCandidate = typeof mediaContent.mediaId === "string" ? mediaContent.mediaId : item.contentId;
+      const mediaId = parseMediaContentId(mediaIdCandidate) ?? mediaIdCandidate;
+      const playbackState =
+        this.state.mediaPlaybackState.mediaId === parseMediaContentId(mediaId)
+          ? this.state.mediaPlaybackState.playbackState
+          : "playing";
+
+      html = await renderMediaSlide(
+        {
+          id: slideId,
+          pluginType: item.pluginType,
+          title,
+          content: {
+            title,
+            text,
+            mediaId,
+            filename: typeof mediaContent.filename === "string" ? mediaContent.filename : title,
+            path: typeof mediaContent.path === "string" ? mediaContent.path : "",
+            mediaUrl:
+              typeof mediaContent.mediaUrl === "string"
+                ? mediaContent.mediaUrl
+                : typeof mediaContent.path === "string"
+                  ? mediaContent.path
+                  : "",
+            mimeType: typeof mediaContent.mimeType === "string" ? mediaContent.mimeType : "",
+            mediaType: typeof mediaContent.mediaType === "string" ? mediaContent.mediaType : "",
+            duration: typeof mediaContent.duration === "number" ? mediaContent.duration : null,
+            playbackState
+          },
+          ...(item.themeId ? { themeId: item.themeId } : {})
+        },
+        theme
+      );
     }
 
     return {
@@ -621,6 +756,46 @@ export class LiveEngine {
       theme,
       themeCss,
       ...(html ? { html } : {})
+    };
+  }
+
+  private async buildMediaPlaybackSlide(
+    currentSlide: LiveSlide,
+    mediaRecord: { id: string; filename: string; path: string; mimeType: string; mediaType: "video" | "audio"; duration: number | null },
+    playbackState: "playing" | "paused" | "stopped"
+  ): Promise<LiveSlide> {
+    const html = await renderMediaSlide(
+      {
+        id: currentSlide.id,
+        pluginType: "media",
+        title: mediaRecord.filename,
+        content: {
+          title: mediaRecord.filename,
+          text: mediaRecord.filename,
+          mediaId: mediaRecord.id,
+          filename: mediaRecord.filename,
+          path: mediaRecord.path,
+          mediaUrl: mediaRecord.path,
+          mimeType: mediaRecord.mimeType,
+          mediaType: mediaRecord.mediaType,
+          duration: mediaRecord.duration,
+          playbackState
+        }
+      },
+      currentSlide.theme
+    );
+
+    return {
+      ...currentSlide,
+      title: mediaRecord.filename,
+      text: mediaRecord.filename,
+      contentId: mediaRecord.id,
+      content: {
+        title: mediaRecord.filename,
+        text: mediaRecord.filename,
+        html
+      },
+      html
     };
   }
 
@@ -721,6 +896,7 @@ export class LiveEngine {
       transitionDurationMs: this.state.transitionDurationMs,
       currentServiceId: null,
       currentItemId: null,
+      mediaPlaybackState: createStoppedMediaPlaybackState(),
       currentItemIndex: 0,
       currentSlideIndex: 0,
       slide: null,
@@ -745,6 +921,7 @@ export class LiveEngine {
       currentItemId: this.state.currentItemId,
       currentItemIndex: this.state.currentItemIndex,
       currentSlideIndex: this.state.currentSlideIndex,
+      mediaPlaybackState: this.state.mediaPlaybackState,
       isLive: this.state.isLive,
       updatedAt: this.state.updatedAt
     };

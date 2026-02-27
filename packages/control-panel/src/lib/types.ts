@@ -38,7 +38,11 @@ export interface LibraryItemSummary {
   thumbnailUrl?: string;
   groupId?: string | null;
   groupName?: string | null;
-  kind?: "image" | "group";
+  kind?: "image" | "group" | "video" | "audio";
+  mimeType?: string;
+  mediaType?: "video" | "audio";
+  mediaTypeLabel?: string;
+  durationSeconds?: number | null;
 }
 
 export interface ImageGroupSummary {
@@ -83,11 +87,29 @@ export type ControlConnectionStatus =
   | "reconnecting"
   | "disconnected";
 
+export interface ControlLiveSlide {
+  id?: string;
+  pluginType?: string;
+  contentId?: string;
+  title?: string;
+  text?: string;
+  content?: unknown;
+  html?: string;
+  [key: string]: unknown;
+}
+
 export interface ControlLiveState extends LiveStatePayload {
+  slide: ControlLiveSlide | null;
+  nextSlide?: ControlLiveSlide | null;
   isLive?: boolean;
   currentServiceId?: string | null;
   currentItemId?: string | null;
   currentItemIndex?: number;
   currentSlideIndex?: number;
+  mediaPlaybackState?: {
+    mediaId: string | null;
+    playbackState: "playing" | "paused" | "stopped";
+    updatedAt: string;
+  };
   updatedAt?: string;
 }

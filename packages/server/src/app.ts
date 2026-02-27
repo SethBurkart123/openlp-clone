@@ -20,6 +20,7 @@ import { createLiveRoutes } from "./live/routes";
 import { createInMemoryCustomSlidesStore, type CustomSlidesStore } from "./plugins/custom-slides-store";
 import { createInMemorySongsStore, type SongsStore } from "./plugins/songs-store";
 import { createInMemoryImagesStore, type ImagesStore } from "./plugins/images-store";
+import { createInMemoryMediaStore, type MediaStore } from "./plugins/media-store";
 
 const defaultPlugins = [customSlidesPlugin, songsPlugin, imagesPlugin, mediaPlugin];
 
@@ -60,9 +61,11 @@ export interface CreateAppOptions {
   customSlidesStore?: CustomSlidesStore;
   songsStore?: SongsStore;
   imagesStore?: ImagesStore;
+  mediaStore?: MediaStore;
   servicesDirectory?: string | undefined;
   mediaRootDirectory?: string | undefined;
   imagesMediaDirectory?: string | undefined;
+  mediaMediaDirectory?: string | undefined;
 }
 
 const defaultMediaRootDirectory = resolve(process.cwd(), "data", "media");
@@ -133,12 +136,28 @@ const inferContentTypeFromPath = (path: string): string | null => {
     return "video/webm";
   }
 
+  if (lower.endsWith(".mov")) {
+    return "video/quicktime";
+  }
+
+  if (lower.endsWith(".m4v")) {
+    return "video/x-m4v";
+  }
+
   if (lower.endsWith(".mp3")) {
     return "audio/mpeg";
   }
 
   if (lower.endsWith(".wav")) {
     return "audio/wav";
+  }
+
+  if (lower.endsWith(".ogg")) {
+    return "audio/ogg";
+  }
+
+  if (lower.endsWith(".m4a")) {
+    return "audio/mp4";
   }
 
   return null;
@@ -162,11 +181,14 @@ export const createApp = (options: CreateAppOptions = {}) => {
   const customSlidesStore = options.customSlidesStore ?? createInMemoryCustomSlidesStore();
   const songsStore = options.songsStore ?? createInMemorySongsStore();
   const imagesStore = options.imagesStore ?? createInMemoryImagesStore();
+  const mediaStore = options.mediaStore ?? createInMemoryMediaStore();
   const resolvedMediaRootDirectory = resolve(options.mediaRootDirectory ?? defaultMediaRootDirectory);
   const resolvedImagesMediaDirectory = resolve(options.imagesMediaDirectory ?? join(resolvedMediaRootDirectory, "images"));
+  const resolvedMediaMediaDirectory = resolve(options.mediaMediaDirectory ?? join(resolvedMediaRootDirectory, "media"));
 
   mkdirSync(resolvedMediaRootDirectory, { recursive: true });
   mkdirSync(resolvedImagesMediaDirectory, { recursive: true });
+  mkdirSync(resolvedMediaMediaDirectory, { recursive: true });
 
   const pluginManager =
     options.pluginManager ??
@@ -182,6 +204,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
       themeStore,
       pluginManager,
       customSlidesStore,
+      mediaStore,
       syncEngine
     });
 
@@ -201,7 +224,9 @@ export const createApp = (options: CreateAppOptions = {}) => {
       customSlidesStore,
       songsStore,
       imagesStore,
-      imagesMediaDirectory: resolvedImagesMediaDirectory
+      mediaStore,
+      imagesMediaDirectory: resolvedImagesMediaDirectory,
+      mediaMediaDirectory: resolvedMediaMediaDirectory
     })
   );
   app.route(
@@ -309,6 +334,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
     customSlidesStore,
     songsStore,
     imagesStore,
+    mediaStore,
     liveEngine,
     pluginManager,
     loadDefaultPlugins: () => loadDefaultPlugins(pluginManager)
