@@ -5,19 +5,842 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Worship Presenter Display</title>
     <style>
-      :root { color-scheme: dark; }
+      :root {
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
       body {
         margin: 0;
-        min-height: 100vh;
-        display: grid;
-        place-content: center;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+      }
+
+      body {
+        font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      }
+
+      .display-root {
+        position: relative;
+        width: 100%;
+        height: 100%;
         background: #000;
         color: #fff;
-        font-family: Inter, system-ui, sans-serif;
+      }
+
+      .slide-layer {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        transition: opacity 320ms ease;
+        will-change: opacity;
+      }
+
+      .slide-layer.active {
+        opacity: 1;
+      }
+
+      .slide-surface {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: clamp(2rem, 5vw, 6rem);
+        line-height: 1.2;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .slide-text {
+        margin: 0;
+        max-width: min(90vw, 1700px);
+      }
+
+      .overlay {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+        text-align: center;
+      }
+
+      .idle-card {
+        padding: 1rem 1.4rem;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.26);
+        background: rgba(2, 6, 23, 0.5);
+        letter-spacing: 0.04em;
+        color: rgba(226, 232, 240, 0.88);
+      }
+
+      .status-indicator {
+        position: absolute;
+        left: 0.9rem;
+        bottom: 0.7rem;
+        font-size: 0.75rem;
+        color: rgba(203, 213, 225, 0.66);
+        letter-spacing: 0.05em;
+        pointer-events: none;
+        transition: opacity 160ms ease;
+      }
+
+      .display-root.mode-idle .slide-layer,
+      .display-root.mode-blank .slide-layer {
+        opacity: 0 !important;
+      }
+
+      .display-root.mode-live #idle-overlay,
+      .display-root.mode-blank #idle-overlay {
+        opacity: 0;
+      }
+
+      .display-root.mode-idle #idle-overlay {
+        opacity: 1;
+      }
+
+      .display-root.mode-blank .status-indicator {
+        opacity: 0;
       }
     </style>
   </head>
   <body>
-    <main>Display stub ready.</main>
+    <main id="display-root" class="display-root mode-idle" data-connection="connecting">
+      <section id="layer-a" class="slide-layer active" aria-live="off"></section>
+      <section id="layer-b" class="slide-layer" aria-live="off"></section>
+
+      <section id="idle-overlay" class="overlay" aria-live="polite">
+        <div class="idle-card">WORSHIP PRESENTER READY</div>
+      </section>
+
+      <div id="status-indicator" class="status-indicator">CONNECTING…</div>
+    </main>
+
+    <script>
+      (() => {
+        const root = document.getElementById("display-root");
+        const layerA = document.getElementById("layer-a");
+        const layerB = document.getElementById("layer-b");
+        const statusIndicator = document.getElementById("status-indicator");
+
+        if (!(root instanceof HTMLElement) || !(layerA instanceof HTMLElement) || !(layerB instanceof HTMLElement)) {
+          return;
+        }
+
+        const MODE_IDLE = "idle";
+        const MODE_LIVE = "live";
+        const MODE_BLANK = "blank";
+
+        const slideCache = new Map();
+        const preloadedAssets = new Set();
+        const fetchedSlideDataUrls = new Set();
+
+        const STATE = {
+          activeLayer: "a",
+          hasRenderedLiveSlide: false,
+          websocket: null,
+          reconnectTimer: null,
+          reconnectAttempt: 0,
+          liveState: {
+            state: "idle",
+            slide: null,
+            blanked: false
+          }
+        };
+
+        const DEFAULT_THEME_CSS = [
+          "background-color: #000000;",
+          "color: #ffffff;",
+          "font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;",
+          "font-size: 64px;",
+          "text-align: center;"
+        ].join("\n");
+
+        const isRecord = (value) => typeof value === "object" && value !== null;
+
+        const asNonEmptyString = (value) => {
+          if (typeof value !== "string") {
+            return null;
+          }
+
+          const trimmed = value.trim();
+          return trimmed.length > 0 ? trimmed : null;
+        };
+
+        const asNumber = (value) => {
+          if (typeof value === "number" && Number.isFinite(value)) {
+            return value;
+          }
+
+          if (typeof value === "string" && value.trim().length > 0) {
+            const parsed = Number(value.trim());
+            if (Number.isFinite(parsed)) {
+              return parsed;
+            }
+          }
+
+          return null;
+        };
+
+        const createSlideHash = (value) => {
+          let hash = 5381;
+
+          for (let index = 0; index < value.length; index += 1) {
+            hash = (hash * 33) ^ value.charCodeAt(index);
+          }
+
+          return `slide_${(hash >>> 0).toString(36)}`;
+        };
+
+        const escapeHtml = (value) => {
+          return String(value)
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;")
+            .replaceAll("'", "&#39;");
+        };
+
+        const extractText = (slide) => {
+          if (!isRecord(slide)) {
+            return "";
+          }
+
+          for (const key of ["text", "lyrics", "body", "title"]) {
+            const topLevel = asNonEmptyString(slide[key]);
+            if (topLevel) {
+              return topLevel;
+            }
+          }
+
+          const content = slide.content;
+
+          if (typeof content === "string") {
+            return content.trim();
+          }
+
+          if (Array.isArray(content)) {
+            return content
+              .map((item) => (typeof item === "string" ? item.trim() : ""))
+              .filter((item) => item.length > 0)
+              .join("\n");
+          }
+
+          if (!isRecord(content)) {
+            return "";
+          }
+
+          for (const key of ["text", "lyrics", "body", "title", "content"]) {
+            const fromContent = asNonEmptyString(content[key]);
+            if (fromContent) {
+              return fromContent;
+            }
+          }
+
+          if (Array.isArray(content.lines)) {
+            const lines = content.lines
+              .map((line) => (typeof line === "string" ? line.trim() : ""))
+              .filter((line) => line.length > 0);
+
+            if (lines.length > 0) {
+              return lines.join("\n");
+            }
+          }
+
+          return "";
+        };
+
+        const buildThemeCssFromObject = (theme) => {
+          if (!isRecord(theme)) {
+            return null;
+          }
+
+          const declarations = [];
+          const backgroundType = asNonEmptyString(theme.backgroundType);
+          const backgroundColor = asNonEmptyString(theme.backgroundColor);
+
+          if (backgroundType === "gradient" && isRecord(theme.backgroundGradient)) {
+            const gradient = theme.backgroundGradient;
+            const gradientType = asNonEmptyString(gradient.type) === "radial" ? "radial" : "linear";
+            const colors = Array.isArray(gradient.colors)
+              ? gradient.colors
+                  .map((entry) => asNonEmptyString(entry))
+                  .filter((entry) => entry !== null)
+              : [];
+
+            if (colors.length >= 2) {
+              if (gradientType === "radial") {
+                declarations.push(`background-image: radial-gradient(circle, ${colors.join(", ")});`);
+              } else {
+                const angle = asNumber(gradient.angle) ?? 180;
+                declarations.push(`background-image: linear-gradient(${angle}deg, ${colors.join(", ")});`);
+              }
+            } else {
+              declarations.push(`background-color: ${backgroundColor ?? "#000000"};`);
+            }
+          } else if (backgroundType === "image") {
+            const image = asNonEmptyString(theme.backgroundImage);
+            if (image) {
+              declarations.push(
+                `background-image: url("${image.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}");`
+              );
+              declarations.push("background-position: center;");
+              declarations.push("background-repeat: no-repeat;");
+              declarations.push("background-size: cover;");
+            } else {
+              declarations.push(`background-color: ${backgroundColor ?? "#000000"};`);
+            }
+          } else {
+            declarations.push(`background-color: ${backgroundColor ?? "#000000"};`);
+          }
+
+          const fontFamily = asNonEmptyString(theme.fontFamily);
+          if (fontFamily) {
+            declarations.push(`font-family: ${fontFamily};`);
+          }
+
+          const fontSize = asNumber(theme.fontSize);
+          if (fontSize !== null) {
+            declarations.push(`font-size: ${fontSize}px;`);
+          }
+
+          const fontColor = asNonEmptyString(theme.fontColor);
+          if (fontColor) {
+            declarations.push(`color: ${fontColor};`);
+          }
+
+          const textAlign = asNonEmptyString(theme.textAlign);
+          if (textAlign) {
+            declarations.push(`text-align: ${textAlign};`);
+          }
+
+          return declarations.length > 0 ? declarations.join("\n") : null;
+        };
+
+        const resolveThemeCss = (slide) => {
+          if (!isRecord(slide)) {
+            return DEFAULT_THEME_CSS;
+          }
+
+          const themeCss = asNonEmptyString(slide.themeCss);
+          if (themeCss) {
+            return themeCss;
+          }
+
+          const fromSlideTheme = buildThemeCssFromObject(slide.theme);
+          if (fromSlideTheme) {
+            return fromSlideTheme;
+          }
+
+          if (isRecord(slide.content)) {
+            const fromContentTheme = buildThemeCssFromObject(slide.content.theme);
+            if (fromContentTheme) {
+              return fromContentTheme;
+            }
+          }
+
+          return DEFAULT_THEME_CSS;
+        };
+
+        const getSlideCacheKey = (slide) => {
+          if (!isRecord(slide)) {
+            return "slide_unknown";
+          }
+
+          const explicit = asNonEmptyString(slide.id) ?? asNonEmptyString(slide.cacheKey);
+          if (explicit) {
+            return explicit;
+          }
+
+          const text = extractText(slide);
+          if (text.length > 0) {
+            return createSlideHash(text);
+          }
+
+          return createSlideHash(JSON.stringify(slide));
+        };
+
+        const renderSlide = (slide) => {
+          const key = getSlideCacheKey(slide);
+          const text = extractText(slide);
+          const themeCss = resolveThemeCss(slide);
+
+          let html = "";
+
+          if (isRecord(slide)) {
+            const explicitHtml = asNonEmptyString(slide.html);
+            if (explicitHtml) {
+              html = explicitHtml;
+            }
+          }
+
+          if (!html) {
+            const lines = text
+              .split(/\r?\n/g)
+              .map((line) => escapeHtml(line))
+              .join("<br />");
+
+            html = `<div class="slide-surface"><p class="slide-text">${lines}</p></div>`;
+          }
+
+          return {
+            key,
+            text,
+            themeCss,
+            html
+          };
+        };
+
+        const cacheSlide = (slide) => {
+          const rendered = renderSlide(slide);
+          slideCache.set(rendered.key, rendered);
+          return rendered;
+        };
+
+        const getCachedOrRenderedSlide = (slide) => {
+          const key = getSlideCacheKey(slide);
+          return slideCache.get(key) ?? cacheSlide(slide);
+        };
+
+        const setMode = (mode) => {
+          root.classList.remove("mode-idle", "mode-live", "mode-blank");
+          root.classList.add(`mode-${mode}`);
+        };
+
+        const setConnectionStatus = (status) => {
+          root.dataset.connection = status;
+
+          if (!(statusIndicator instanceof HTMLElement)) {
+            return;
+          }
+
+          if (status === "connected") {
+            statusIndicator.textContent = "CONNECTED";
+          } else if (status === "reconnecting") {
+            statusIndicator.textContent = "RECONNECTING…";
+          } else {
+            statusIndicator.textContent = "CONNECTING…";
+          }
+        };
+
+        const writeRenderedSlideToLayer = (layer, renderedSlide) => {
+          layer.innerHTML = renderedSlide.html;
+
+          const surface = layer.firstElementChild;
+          if (surface instanceof HTMLElement) {
+            surface.style.cssText = renderedSlide.themeCss;
+          }
+        };
+
+        const renderLiveSlide = (slide, useTransition = true) => {
+          const rendered = getCachedOrRenderedSlide(slide);
+
+          const incoming = STATE.activeLayer === "a" ? layerB : layerA;
+          const outgoing = STATE.activeLayer === "a" ? layerA : layerB;
+
+          writeRenderedSlideToLayer(incoming, rendered);
+
+          if (!STATE.hasRenderedLiveSlide || !useTransition) {
+            incoming.classList.add("active");
+            outgoing.classList.remove("active");
+          } else {
+            incoming.classList.remove("active");
+
+            requestAnimationFrame(() => {
+              incoming.classList.add("active");
+              outgoing.classList.remove("active");
+            });
+          }
+
+          STATE.activeLayer = STATE.activeLayer === "a" ? "b" : "a";
+          STATE.hasRenderedLiveSlide = true;
+        };
+
+        const parseLiveStatePayload = (payload) => {
+          if (!isRecord(payload)) {
+            return null;
+          }
+
+          if (payload.state !== "idle" && payload.state !== "live") {
+            return null;
+          }
+
+          if (typeof payload.blanked !== "boolean") {
+            return null;
+          }
+
+          return {
+            state: payload.state,
+            blanked: payload.blanked,
+            slide: Object.hasOwn(payload, "slide") ? payload.slide : null,
+            nextSlide: payload.nextSlide
+          };
+        };
+
+        const determineModeFromState = (state) => {
+          if (state.blanked) {
+            return MODE_BLANK;
+          }
+
+          if (state.state !== "live" || state.slide === null) {
+            return MODE_IDLE;
+          }
+
+          return MODE_LIVE;
+        };
+
+        const collectAssetUrlsFromRecord = (record, urls) => {
+          for (const key of ["backgroundImage", "imageUrl", "url", "src"]) {
+            const value = asNonEmptyString(record[key]);
+            if (value) {
+              urls.add(value);
+            }
+          }
+
+          if (Array.isArray(record.assetUrls)) {
+            for (const entry of record.assetUrls) {
+              const value = asNonEmptyString(entry);
+              if (value) {
+                urls.add(value);
+              }
+            }
+          }
+        };
+
+        const looksLikeSlide = (candidate) => {
+          if (!isRecord(candidate)) {
+            return false;
+          }
+
+          return (
+            Object.hasOwn(candidate, "content") ||
+            Object.hasOwn(candidate, "text") ||
+            Object.hasOwn(candidate, "theme") ||
+            Object.hasOwn(candidate, "themeCss") ||
+            Object.hasOwn(candidate, "pluginType") ||
+            Object.hasOwn(candidate, "id")
+          );
+        };
+
+        const extractPreloadSlide = (payload) => {
+          if (looksLikeSlide(payload)) {
+            return payload;
+          }
+
+          if (!isRecord(payload)) {
+            return null;
+          }
+
+          for (const key of ["slide", "nextSlide", "payload", "data"]) {
+            const candidate = payload[key];
+            if (looksLikeSlide(candidate)) {
+              return candidate;
+            }
+          }
+
+          if (isRecord(payload.data)) {
+            for (const key of ["slide", "nextSlide"]) {
+              const candidate = payload.data[key];
+              if (looksLikeSlide(candidate)) {
+                return candidate;
+              }
+            }
+          }
+
+          return null;
+        };
+
+        const extractSlideDataUrl = (payload) => {
+          if (!isRecord(payload)) {
+            return null;
+          }
+
+          for (const key of ["nextSlideUrl", "slideUrl", "url"]) {
+            const value = asNonEmptyString(payload[key]);
+            if (value) {
+              return value;
+            }
+          }
+
+          if (isRecord(payload.data)) {
+            for (const key of ["nextSlideUrl", "slideUrl", "url"]) {
+              const value = asNonEmptyString(payload.data[key]);
+              if (value) {
+                return value;
+              }
+            }
+          }
+
+          return null;
+        };
+
+        const collectPreloadAssetUrls = (payload) => {
+          const urls = new Set();
+
+          if (isRecord(payload)) {
+            collectAssetUrlsFromRecord(payload, urls);
+          }
+
+          const slide = extractPreloadSlide(payload);
+          if (isRecord(slide)) {
+            collectAssetUrlsFromRecord(slide, urls);
+
+            if (isRecord(slide.theme)) {
+              collectAssetUrlsFromRecord(slide.theme, urls);
+            }
+
+            if (isRecord(slide.content)) {
+              collectAssetUrlsFromRecord(slide.content, urls);
+
+              if (isRecord(slide.content.theme)) {
+                collectAssetUrlsFromRecord(slide.content.theme, urls);
+              }
+            }
+          }
+
+          return [...urls];
+        };
+
+        const preloadAssetUrl = (url) => {
+          if (preloadedAssets.has(url)) {
+            return;
+          }
+
+          preloadedAssets.add(url);
+
+          if (/\.(avif|png|jpe?g|gif|webp|bmp|svg)$/i.test(url)) {
+            const image = new Image();
+            image.src = url;
+            return;
+          }
+
+          fetch(url, {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "force-cache"
+          }).catch(() => {
+            // Best-effort preloading only
+          });
+        };
+
+        const preloadSlideDataUrl = (url) => {
+          if (!url || fetchedSlideDataUrls.has(url)) {
+            return;
+          }
+
+          fetchedSlideDataUrls.add(url);
+
+          fetch(url, {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "force-cache",
+            headers: {
+              accept: "application/json"
+            }
+          })
+            .then((response) => {
+              if (!response.ok) {
+                return null;
+              }
+
+              return response.json();
+            })
+            .then((payload) => {
+              if (!payload) {
+                return;
+              }
+
+              const preloadSlide = extractPreloadSlide(payload);
+              if (preloadSlide) {
+                cacheSlide(preloadSlide);
+              }
+
+              const assetUrls = collectPreloadAssetUrls(payload);
+              for (const assetUrl of assetUrls) {
+                preloadAssetUrl(assetUrl);
+              }
+            })
+            .catch(() => {
+              // Best-effort preloading only
+            });
+        };
+
+        const handlePreloadPayload = (payload) => {
+          const preloadSlide = extractPreloadSlide(payload);
+          if (preloadSlide) {
+            cacheSlide(preloadSlide);
+          }
+
+          const urls = collectPreloadAssetUrls(payload);
+          for (const url of urls) {
+            preloadAssetUrl(url);
+          }
+
+          const slideDataUrl = extractSlideDataUrl(payload);
+          if (slideDataUrl) {
+            preloadSlideDataUrl(slideDataUrl);
+          }
+        };
+
+        const applyLiveState = (state, useTransition = true) => {
+          STATE.liveState = state;
+
+          const mode = determineModeFromState(state);
+          setMode(mode);
+
+          if (mode === MODE_LIVE && state.slide) {
+            renderLiveSlide(state.slide, useTransition);
+          }
+
+          if (state.nextSlide) {
+            handlePreloadPayload({ nextSlide: state.nextSlide });
+          }
+        };
+
+        const parseMessage = (eventData) => {
+          if (typeof eventData !== "string") {
+            return null;
+          }
+
+          try {
+            const parsed = JSON.parse(eventData);
+            return isRecord(parsed) ? parsed : null;
+          } catch {
+            return null;
+          }
+        };
+
+        const handleSocketMessage = (event) => {
+          const message = parseMessage(event.data);
+
+          if (!message || typeof message.type !== "string") {
+            return;
+          }
+
+          switch (message.type) {
+            case "display:connect": {
+              console.info("[display] websocket connected", message.payload);
+              setConnectionStatus("connected");
+              break;
+            }
+            case "live:state": {
+              const liveState = parseLiveStatePayload(message.payload);
+              if (liveState) {
+                applyLiveState(liveState, true);
+              }
+              break;
+            }
+            case "slide:update": {
+              if (isRecord(message.payload) && (message.payload.state === "idle" || message.payload.state === "live")) {
+                const nextState = parseLiveStatePayload(message.payload);
+                if (nextState) {
+                  applyLiveState(nextState, true);
+                }
+                break;
+              }
+
+              applyLiveState(
+                {
+                  state: "live",
+                  slide: message.payload,
+                  blanked: false,
+                  nextSlide: null
+                },
+                true
+              );
+              break;
+            }
+            case "slide:preload":
+            case "slide:preload-next":
+            case "preload:next": {
+              handlePreloadPayload(message.payload);
+              break;
+            }
+            default: {
+              break;
+            }
+          }
+        };
+
+        const websocketUrl = () => {
+          const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+          return `${protocol}//${location.host}/ws`;
+        };
+
+        const clearReconnectTimer = () => {
+          if (STATE.reconnectTimer !== null) {
+            clearTimeout(STATE.reconnectTimer);
+            STATE.reconnectTimer = null;
+          }
+        };
+
+        const scheduleReconnect = () => {
+          if (STATE.reconnectTimer !== null) {
+            return;
+          }
+
+          STATE.reconnectAttempt += 1;
+          setConnectionStatus("reconnecting");
+
+          const delayMs = Math.min(1_000 * 2 ** Math.min(STATE.reconnectAttempt, 4), 12_000);
+
+          STATE.reconnectTimer = setTimeout(() => {
+            STATE.reconnectTimer = null;
+            connectWebSocket();
+          }, delayMs);
+        };
+
+        const connectWebSocket = () => {
+          clearReconnectTimer();
+
+          if (STATE.websocket && STATE.websocket.readyState === WebSocket.OPEN) {
+            return;
+          }
+
+          setConnectionStatus("connecting");
+
+          const socket = new WebSocket(websocketUrl());
+          STATE.websocket = socket;
+
+          socket.addEventListener("open", () => {
+            STATE.reconnectAttempt = 0;
+            setConnectionStatus("connected");
+          });
+
+          socket.addEventListener("message", handleSocketMessage);
+
+          socket.addEventListener("error", () => {
+            setConnectionStatus("reconnecting");
+          });
+
+          socket.addEventListener("close", () => {
+            if (STATE.websocket === socket) {
+              STATE.websocket = null;
+            }
+
+            scheduleReconnect();
+          });
+        };
+
+        window.addEventListener("beforeunload", () => {
+          clearReconnectTimer();
+
+          if (STATE.websocket) {
+            STATE.websocket.close();
+            STATE.websocket = null;
+          }
+        });
+
+        setMode(MODE_IDLE);
+        connectWebSocket();
+      })();
+    </script>
   </body>
 </html>

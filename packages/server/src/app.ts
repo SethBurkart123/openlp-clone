@@ -7,6 +7,7 @@ import { imagesPlugin } from "@worship-presenter/plugin-images";
 import { mediaPlugin } from "@worship-presenter/plugin-media";
 import { PluginManager } from "./plugin-manager";
 import { createPluginRoutes } from "./plugins/routes";
+import { createDisplayRoutes } from "./display/routes";
 import { createIdleLiveState, WebSocketSyncEngine } from "./websocket/sync-engine";
 import { createThemeRoutes } from "./themes/routes";
 import { createInMemoryThemeStore, createThemeEngine, type ThemeStore } from "./themes/store";
@@ -69,6 +70,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
 
   app.route("/api/themes", createThemeRoutes(themeStore));
   app.route("/api/plugins", createPluginRoutes({ pluginManager }));
+  app.route("/display", createDisplayRoutes());
 
   app.get(
     "/ws",

@@ -1,4 +1,6 @@
+export * from "./renderer";
+
 export const displayStub = {
   title: "Worship Presenter Display",
-  description: "Static display shell placeholder"
+  description: "WebSocket-powered display renderer"
 };
