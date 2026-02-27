@@ -242,6 +242,54 @@ describe("theme routes", () => {
     expect(reseededBody.themes[0]?.isDefault).toBe(true);
   });
 
+  test("GET /api/themes/:id rejects malformed id", async () => {
+    const app = createThemeApp();
+
+    const response = await app.request("/api/themes/1abc");
+
+    expect(response.status).toBe(400);
+
+    const body = (await response.json()) as { error: string };
+    expect(body.error).toBe("Invalid theme id");
+  });
+
+  test("PUT /api/themes/:id rejects malformed id", async () => {
+    const app = createThemeApp();
+
+    const response = await app.request("/api/themes/1abc", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Malformed",
+        backgroundType: "solid",
+        backgroundColor: "#151515",
+        fontFamily: "Inter",
+        fontSize: 40,
+        fontColor: "#ffffff",
+        textAlign: "center",
+        isDefault: false
+      })
+    });
+
+    expect(response.status).toBe(400);
+
+    const body = (await response.json()) as { error: string };
+    expect(body.error).toBe("Invalid theme id");
+  });
+
+  test("DELETE /api/themes/:id rejects malformed id", async () => {
+    const app = createThemeApp();
+
+    const response = await app.request("/api/themes/1abc", {
+      method: "DELETE"
+    });
+
+    expect(response.status).toBe(400);
+
+    const body = (await response.json()) as { error: string };
+    expect(body.error).toBe("Invalid theme id");
+  });
+
   test("invalid theme payload returns 400", async () => {
     const app = createThemeApp();
 

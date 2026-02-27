@@ -14,9 +14,14 @@ interface TestArtifact {
   close: () => void;
 }
 
+interface CustomSlidesTestContext {
+  app: ReturnType<typeof createApp>["app"];
+  queryOne: <T>(sqlStatement: string, setId: string) => T | null;
+}
+
 const artifacts: TestArtifact[] = [];
 
-const createCustomSlidesApp = async () => {
+const createCustomSlidesTestContext = async (): Promise<CustomSlidesTestContext> => {
   const dir = mkdtempSync(join(tmpdir(), "wp-custom-slides-api-"));
   const dbPath = join(dir, "app.sqlite");
 
@@ -38,7 +43,18 @@ const createCustomSlidesApp = async () => {
     close: () => closeDatabaseConnection(connection)
   });
 
-  return app;
+  return {
+    app,
+    queryOne: <T>(sqlStatement: string, setId: string) => {
+      const query = connection.sqlite.query(sqlStatement);
+      return (query.get(setId) as T | null) ?? null;
+    }
+  };
+};
+
+const createCustomSlidesApp = async () => {
+  const context = await createCustomSlidesTestContext();
+  return context.app;
 };
 
 beforeEach(() => {
@@ -197,6 +213,35 @@ describe("custom slides plugin routes", () => {
     };
 
     expect(listBody.slideSets).toHaveLength(0);
+  });
+
+  test("DELETE /api/plugins/custom-slides/:id cascades removal to child custom_slides rows", async () => {
+    const { app, queryOne } = await createCustomSlidesTestContext();
+
+    const created = (await (
+      await app.request("/api/plugins/custom-slides", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          title: "Cascade Target",
+          slides: [{ text: "Child one" }, { text: "Child two" }]
+        })
+      })
+    ).json()) as { id: string };
+
+    const beforeDelete = queryOne<{ count: number }>("SELECT count(*) as count FROM custom_slides WHERE set_id = ?", created.id);
+
+    expect(beforeDelete?.count).toBe(2);
+
+    const deleteResponse = await app.request(`/api/plugins/custom-slides/${created.id}`, {
+      method: "DELETE"
+    });
+
+    expect(deleteResponse.status).toBe(200);
+
+    const afterDelete = queryOne<{ count: number }>("SELECT count(*) as count FROM custom_slides WHERE set_id = ?", created.id);
+
+    expect(afterDelete?.count).toBe(0);
   });
 
   test("returns 400 for invalid payload", async () => {

@@ -18,6 +18,7 @@ export const createDatabaseConnection = (databasePath: string): DatabaseConnecti
   mkdirSync(dirname(databasePath), { recursive: true });
 
   const sqlite = new Database(databasePath);
+  sqlite.exec("PRAGMA foreign_keys = ON;");
   sqlite.exec("PRAGMA journal_mode = WAL;");
 
   return {

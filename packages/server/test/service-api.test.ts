@@ -15,12 +15,13 @@ interface TestArtifact {
 
 const testArtifacts: TestArtifact[] = [];
 
-const createServiceApp = () => {
+const createServiceApp = async () => {
   const dir = mkdtempSync(join(tmpdir(), "wp-service-api-"));
   const dbPath = join(dir, "app.sqlite");
 
   const connection = initializeDatabase(dbPath);
   const themeStore = createThemeStore(connection.db);
+  await themeStore.ensureDefaultTheme();
   const serviceStore = createServiceStore(connection.db);
 
   const { app } = createApp({
@@ -49,7 +50,7 @@ afterEach(() => {
 
 describe("service routes", () => {
   test("POST /api/services creates a new service", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const response = await app.request("/api/services", {
       method: "POST",
@@ -73,7 +74,7 @@ describe("service routes", () => {
   });
 
   test("POST /api/services validates payload", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const response = await app.request("/api/services", {
       method: "POST",
@@ -85,7 +86,7 @@ describe("service routes", () => {
   });
 
   test("GET /api/services/:id returns service with ordered items", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const createResponse = await app.request("/api/services", {
       method: "POST",
@@ -128,7 +129,7 @@ describe("service routes", () => {
   });
 
   test("GET /api/services/:id returns 404 for missing service", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const response = await app.request("/api/services/999");
 
@@ -136,7 +137,7 @@ describe("service routes", () => {
   });
 
   test("POST /api/services/:id/items adds item", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const createResponse = await app.request("/api/services", {
       method: "POST",
@@ -175,7 +176,7 @@ describe("service routes", () => {
   });
 
   test("POST /api/services/:id/items validates payload", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const createResponse = await app.request("/api/services", {
       method: "POST",
@@ -198,7 +199,7 @@ describe("service routes", () => {
   });
 
   test("DELETE /api/services/:id/items/:itemId removes item and reorders remaining", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const createResponse = await app.request("/api/services", {
       method: "POST",
@@ -242,7 +243,7 @@ describe("service routes", () => {
   });
 
   test("DELETE /api/services/:id/items/:itemId returns 404 for missing item", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const createResponse = await app.request("/api/services", {
       method: "POST",
@@ -260,7 +261,7 @@ describe("service routes", () => {
   });
 
   test("PUT /api/services/:id/items/:itemId/theme updates item theme assignment", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const createResponse = await app.request("/api/services", {
       method: "POST",
@@ -311,7 +312,7 @@ describe("service routes", () => {
   });
 
   test("PUT /api/services/:id/items/:itemId/theme validates payload", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const createResponse = await app.request("/api/services", {
       method: "POST",
@@ -344,7 +345,7 @@ describe("service routes", () => {
   });
 
   test("PUT /api/services/:id/items/reorder applies requested order", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const createResponse = await app.request("/api/services", {
       method: "POST",
@@ -393,7 +394,7 @@ describe("service routes", () => {
   });
 
   test("PUT /api/services/:id/items/reorder rejects mismatched ids", async () => {
-    const app = createServiceApp();
+    const app = await createServiceApp();
 
     const createResponse = await app.request("/api/services", {
       method: "POST",

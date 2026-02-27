@@ -151,8 +151,13 @@ const parseThemeInput = (value: unknown): ThemeMutationInput | null => {
 };
 
 const parseThemeIdParam = (value: string): string | null => {
-  const parsed = Number.parseInt(value, 10);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
+  if (!/^[0-9]+$/.test(value)) {
+    return null;
+  }
+
+  const parsed = Number(value);
+
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
     return null;
   }
 

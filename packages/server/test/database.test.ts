@@ -42,6 +42,20 @@ describe("database migrations and CRUD", () => {
     expect(themeTable?.name).toBe("themes");
   });
 
+  test("initializeDatabase enables SQLite foreign key enforcement", () => {
+    const { dir, dbPath } = createTempDbPath();
+    const connection = initializeDatabase(dbPath);
+
+    testArtifacts.push({
+      dir,
+      close: () => connection.sqlite.close()
+    });
+
+    const pragma = connection.sqlite.query("PRAGMA foreign_keys;").get() as { foreign_keys: number } | null;
+
+    expect(pragma?.foreign_keys).toBe(1);
+  });
+
   test("runMigrations is idempotent", () => {
     const { dir, dbPath } = createTempDbPath();
     const connection = createDatabaseConnection(dbPath);

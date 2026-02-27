@@ -50,8 +50,13 @@ export interface ThemeStore {
 }
 
 const parseThemeId = (themeId: string): number | null => {
-  const parsed = Number.parseInt(themeId, 10);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  if (!/^[0-9]+$/.test(themeId)) {
+    return null;
+  }
+
+  const parsed = Number(themeId);
+
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 };
 
 const toThemeDefinition = (row: typeof themes.$inferSelect): ThemeDefinition => {
