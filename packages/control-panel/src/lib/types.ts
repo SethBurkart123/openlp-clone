@@ -35,6 +35,17 @@ export interface LibraryItemSummary {
   slideCount?: number;
   createdAt?: string;
   updatedAt?: string;
+  thumbnailUrl?: string;
+  groupId?: string | null;
+  groupName?: string | null;
+  kind?: "image" | "group";
+}
+
+export interface ImageGroupSummary {
+  id: string;
+  name: string;
+  createdAt: string;
+  imageCount: number;
 }
 
 export interface ThemeSummary {

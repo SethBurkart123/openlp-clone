@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import { TransitionType, type ConnectionType, type Plugin } from "@worship-presenter/core";
@@ -17,6 +19,9 @@ import { createLiveEngine, type LiveEngine } from "./live/live-engine";
 import { createLiveRoutes } from "./live/routes";
 import { createInMemoryCustomSlidesStore, type CustomSlidesStore } from "./plugins/custom-slides-store";
 import { createInMemorySongsStore, type SongsStore } from "./plugins/songs-store";
+import { createInMemoryImagesStore, type ImagesStore } from "./plugins/images-store";
+
+const defaultPlugins = [customSlidesPlugin, songsPlugin, imagesPlugin, mediaPlugin];
 
 const isConnectionType = (value: string | undefined): value is ConnectionType => {
   return value === "display" || value === "control";
@@ -54,10 +59,90 @@ export interface CreateAppOptions {
   liveEngine?: LiveEngine;
   customSlidesStore?: CustomSlidesStore;
   songsStore?: SongsStore;
+  imagesStore?: ImagesStore;
   servicesDirectory?: string | undefined;
+  mediaRootDirectory?: string | undefined;
+  imagesMediaDirectory?: string | undefined;
 }
 
-const defaultPlugins = [customSlidesPlugin, songsPlugin, imagesPlugin, mediaPlugin];
+const defaultMediaRootDirectory = resolve(process.cwd(), "data", "media");
+const mediaStaticBasePath = "/media";
+
+const ensureWithinRoot = (targetPath: string, rootPath: string): boolean => {
+  const normalizedRoot = rootPath.endsWith(sep) ? rootPath : `${rootPath}${sep}`;
+  return targetPath === rootPath || targetPath.startsWith(normalizedRoot);
+};
+
+const resolveMediaStaticPath = (requestPath: string, rootDirectory: string): string | null => {
+  if (!requestPath.startsWith(`${mediaStaticBasePath}/`)) {
+    return null;
+  }
+
+  const relative = requestPath.slice(mediaStaticBasePath.length);
+  const normalizedRelative = relative.replaceAll("\\", "/").replaceAll(/\/+/g, "/");
+
+  if (normalizedRelative.includes("..")) {
+    return null;
+  }
+
+  const target = resolve(rootDirectory, `.${normalizedRelative}`);
+
+  if (!ensureWithinRoot(target, rootDirectory)) {
+    return null;
+  }
+
+  return target;
+};
+
+const inferContentTypeFromPath = (path: string): string | null => {
+  const lower = path.toLowerCase();
+
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+    return "image/jpeg";
+  }
+
+  if (lower.endsWith(".png")) {
+    return "image/png";
+  }
+
+  if (lower.endsWith(".gif")) {
+    return "image/gif";
+  }
+
+  if (lower.endsWith(".webp")) {
+    return "image/webp";
+  }
+
+  if (lower.endsWith(".svg")) {
+    return "image/svg+xml";
+  }
+
+  if (lower.endsWith(".bmp")) {
+    return "image/bmp";
+  }
+
+  if (lower.endsWith(".avif")) {
+    return "image/avif";
+  }
+
+  if (lower.endsWith(".mp4")) {
+    return "video/mp4";
+  }
+
+  if (lower.endsWith(".webm")) {
+    return "video/webm";
+  }
+
+  if (lower.endsWith(".mp3")) {
+    return "audio/mpeg";
+  }
+
+  if (lower.endsWith(".wav")) {
+    return "audio/wav";
+  }
+
+  return null;
+};
 
 const loadDefaultPlugins = async (pluginManager: PluginRegistry): Promise<void> => {
   const pluginsToLoad = defaultPlugins.filter((plugin) => !pluginManager.hasPlugin(plugin.name));
@@ -76,6 +161,12 @@ export const createApp = (options: CreateAppOptions = {}) => {
   const serviceStore = options.serviceStore ?? createInMemoryServiceStore();
   const customSlidesStore = options.customSlidesStore ?? createInMemoryCustomSlidesStore();
   const songsStore = options.songsStore ?? createInMemorySongsStore();
+  const imagesStore = options.imagesStore ?? createInMemoryImagesStore();
+  const resolvedMediaRootDirectory = resolve(options.mediaRootDirectory ?? defaultMediaRootDirectory);
+  const resolvedImagesMediaDirectory = resolve(options.imagesMediaDirectory ?? join(resolvedMediaRootDirectory, "images"));
+
+  mkdirSync(resolvedMediaRootDirectory, { recursive: true });
+  mkdirSync(resolvedImagesMediaDirectory, { recursive: true });
 
   const pluginManager =
     options.pluginManager ??
@@ -108,7 +199,9 @@ export const createApp = (options: CreateAppOptions = {}) => {
     createPluginRoutes({
       pluginManager,
       customSlidesStore,
-      songsStore
+      songsStore,
+      imagesStore,
+      imagesMediaDirectory: resolvedImagesMediaDirectory
     })
   );
   app.route(
@@ -153,6 +246,32 @@ export const createApp = (options: CreateAppOptions = {}) => {
   });
   app.route("/display", createDisplayRoutes());
 
+  app.get(`${mediaStaticBasePath}/*`, async (c) => {
+    const requestPath = c.req.path;
+    const resolvedPath = resolveMediaStaticPath(requestPath, resolvedMediaRootDirectory);
+
+    if (!resolvedPath) {
+      return c.json({ error: "Invalid media path" }, 400);
+    }
+
+    const file = Bun.file(resolvedPath);
+
+    if (!(await file.exists())) {
+      return c.json({ error: "Media file not found" }, 404);
+    }
+
+    const headers = new Headers();
+    const inferredContentType = inferContentTypeFromPath(resolvedPath);
+
+    if (inferredContentType) {
+      headers.set("content-type", inferredContentType);
+    }
+
+    return new Response(file, {
+      headers
+    });
+  });
+
   app.get(
     "/ws",
     upgradeWebSocket((c) => {
@@ -189,6 +308,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
     serviceStore,
     customSlidesStore,
     songsStore,
+    imagesStore,
     liveEngine,
     pluginManager,
     loadDefaultPlugins: () => loadDefaultPlugins(pluginManager)

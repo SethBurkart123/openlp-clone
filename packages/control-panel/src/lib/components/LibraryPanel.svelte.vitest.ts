@@ -164,7 +164,75 @@ describe("LibraryPanel", () => {
     expect(screen.getByText("3 slides")).toBeInTheDocument();
   });
 
-  test("shows actionable empty state when no plugins exist", () => {
+  test("renders images library controls with group assignment", async () => {
+    const onAssignImageGroup = vi.fn();
+
+    render(LibraryPanel, {
+      plugins: [
+        {
+          id: "images",
+          name: "images",
+          version: "0.1.0",
+          label: "Images"
+        }
+      ],
+      selectedPluginId: "images",
+      libraryItemsByPlugin: {
+        images: [
+          {
+            id: "group:1",
+            title: "Backgrounds",
+            pluginType: "images",
+            kind: "group",
+            groupId: "1",
+            groupName: "Backgrounds",
+            slideCount: 2
+          },
+          {
+            id: "img-1",
+            title: "Cross",
+            pluginType: "images",
+            kind: "image",
+            groupId: "1",
+            groupName: "Backgrounds",
+            thumbnailUrl: "/media/images/cross.jpg"
+          }
+        ]
+      },
+      onPluginSelect: undefined,
+      onAddToService: vi.fn(),
+      addingContentId: null,
+      managePluginIds: ["images"],
+      deletingContentId: null,
+      imageGroupOptions: [
+        {
+          id: "1",
+          name: "Backgrounds",
+          imageCount: 2
+        }
+      ],
+      assigningImageId: null,
+      creatingImageGroup: false,
+      onAssignImageGroup,
+      onCreateImageGroup: vi.fn(),
+      onCreateItem: vi.fn(),
+      onEditItem: vi.fn(),
+      onDeleteItem: vi.fn(),
+      songSearchQuery: "",
+      onSongSearchQueryChange: undefined
+    });
+
+    expect(screen.getByRole("button", { name: "Upload" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New Group" })).toBeInTheDocument();
+
+    const groupSelect = screen.getByRole("combobox", { name: "Assign group for Cross" });
+    await fireEvent.change(groupSelect, { target: { value: "1" } });
+
+    expect(onAssignImageGroup).toHaveBeenCalledWith("img-1", "1");
+    expect(screen.queryByRole("button", { name: "Edit Cross" })).not.toBeInTheDocument();
+  });
+
+  test("renders empty state when there are no plugins", () => {
     render(LibraryPanel, {
       plugins: [],
       selectedPluginId: null,

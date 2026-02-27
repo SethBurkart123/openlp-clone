@@ -9,6 +9,7 @@ import {
 } from "@worship-presenter/core";
 import { renderCustomSlide } from "@worship-presenter/plugin-custom-slides";
 import { renderSongSlide } from "@worship-presenter/plugin-songs";
+import { renderImageSlide } from "@worship-presenter/plugin-images";
 import type { PluginManager } from "../plugin-manager";
 import type { ServiceStore, ServiceWithItems, ServiceItemRecord } from "../services/store";
 import type { ThemeStore } from "../themes/store";
@@ -567,6 +568,33 @@ export class LiveEngine {
             sectionLabel: typeof sectionContent.sectionLabel === "string" ? sectionContent.sectionLabel : "",
             sectionType: typeof sectionContent.sectionType === "string" ? sectionContent.sectionType : "verse",
             lyrics: typeof sectionContent.lyrics === "string" ? sectionContent.lyrics : text
+          },
+          ...(item.themeId ? { themeId: item.themeId } : {})
+        },
+        theme
+      );
+    } else if (item.pluginType === "images") {
+      const imageContent = typeof resolved.content === "object" && resolved.content !== null ? (resolved.content as Record<string, unknown>) : {};
+
+      html = await renderImageSlide(
+        {
+          id: slideId,
+          pluginType: item.pluginType,
+          title,
+          content: {
+            title,
+            text,
+            imageId: typeof imageContent.imageId === "string" ? imageContent.imageId : null,
+            groupId: typeof imageContent.groupId === "string" ? imageContent.groupId : null,
+            filename: typeof imageContent.filename === "string" ? imageContent.filename : title,
+            path: typeof imageContent.path === "string" ? imageContent.path : "",
+            imageUrl:
+              typeof imageContent.imageUrl === "string"
+                ? imageContent.imageUrl
+                : typeof imageContent.path === "string"
+                  ? imageContent.path
+                  : "",
+            caption: typeof imageContent.caption === "string" ? imageContent.caption : title
           },
           ...(item.themeId ? { themeId: item.themeId } : {})
         },

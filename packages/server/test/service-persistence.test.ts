@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { Plugin } from "@worship-presenter/core";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,11 +18,7 @@ interface TestArtifact {
 
 const testArtifacts: TestArtifact[] = [];
 
-interface PersistenceTestOptions {
-  registerResolverPlugins?: boolean;
-}
-
-const createPersistenceApp = async (options: PersistenceTestOptions = {}) => {
+const createPersistenceApp = async () => {
   const dir = mkdtempSync(join(tmpdir(), "wp-service-persistence-"));
   const dbPath = join(dir, "app.sqlite");
   const servicesDirectory = join(dir, "services");
@@ -40,36 +35,6 @@ const createPersistenceApp = async (options: PersistenceTestOptions = {}) => {
     themeEngine: createThemeEngine(themeStore)
   });
 
-  if (options.registerResolverPlugins !== false) {
-    const resolverPlugin: Plugin = {
-      name: "test-persistence-resolvers",
-      version: "1.0.0",
-      initialize(context) {
-        context.registerSlideResolver("images", async (request) => {
-          if (request.contentId === "image-missing") {
-            return [];
-          }
-
-          return [
-            {
-              id: `images:${request.contentId}:0`,
-              title: `Image ${request.contentId}`,
-              text: `Image ${request.contentId}`,
-              content: {
-                title: `Image ${request.contentId}`,
-                kind: "image"
-              }
-            }
-          ];
-        });
-      },
-      destroy() {
-        // no-op for tests
-      }
-    };
-
-    await pluginManager.registerPlugin(resolverPlugin);
-  }
 
   const { app, loadDefaultPlugins } = createApp({
     themeStore,
@@ -283,7 +248,7 @@ describe("service persistence routes", () => {
   });
 
   test("POST /api/services/load treats plugin types without resolvers as pass-through references", async () => {
-    const { app } = await createPersistenceApp({ registerResolverPlugins: false });
+    const { app } = await createPersistenceApp();
     const seeded = await seedMixedService(app);
 
     await app.request(`/api/services/${seeded.serviceId}/items`, {

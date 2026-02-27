@@ -65,6 +65,13 @@ describe("control-panel shell page", () => {
   let savedServicePreviewByFile: Record<string, unknown> = {};
   let songsByQuery: Record<string, Array<{ id: string; title: string; sectionCount: number }>> = {};
   let songResponseDelayByQueryMs: Record<string, number> = {};
+  let imagesPayload: {
+    images: Array<{ id: string; filename: string; path: string; groupId: string | null; groupName: string | null; createdAt: string }>;
+    groups: Array<{ id: string; name: string; createdAt: string }>;
+  } = {
+    images: [],
+    groups: []
+  };
 
   beforeEach(() => {
     MockWebSocket.instances = [];
@@ -78,6 +85,10 @@ describe("control-panel shell page", () => {
     savedServicePreviewByFile = {};
     songsByQuery = {};
     songResponseDelayByQueryMs = {};
+    imagesPayload = {
+      images: [],
+      groups: []
+    };
 
     fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? "GET";
@@ -93,6 +104,13 @@ describe("control-panel shell page", () => {
                 version: "0.1.0",
                 label: "Custom Slides",
                 description: "Create text slides"
+              },
+              {
+                id: "images",
+                name: "images",
+                version: "0.1.0",
+                label: "Images",
+                description: "Upload images"
               }
             ]
           }),
@@ -235,6 +253,104 @@ describe("control-panel shell page", () => {
             headers: { "content-type": "application/json" }
           }
         );
+      }
+
+      if (url.endsWith("/api/plugins/images") && method === "GET") {
+        return new Response(
+          JSON.stringify(imagesPayload),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
+      if (url.endsWith("/api/plugins/images/upload") && method === "POST") {
+        const createdAt = new Date(2026, 0, 3).toISOString();
+        const next = {
+          id: `img-${imagesPayload.images.length + 1}`,
+          filename: `Uploaded ${imagesPayload.images.length + 1}.png`,
+          path: `/media/images/uploaded-${imagesPayload.images.length + 1}.png`,
+          groupId: null,
+          groupName: null,
+          createdAt
+        };
+
+        imagesPayload = {
+          ...imagesPayload,
+          images: [next, ...imagesPayload.images]
+        };
+
+        return new Response(JSON.stringify(next), {
+          status: 201,
+          headers: { "content-type": "application/json" }
+        });
+      }
+
+      if (url.endsWith("/api/plugins/images/groups") && method === "POST") {
+        const createdAt = new Date(2026, 0, 3).toISOString();
+        const next = {
+          id: `${imagesPayload.groups.length + 1}`,
+          name: `Group ${imagesPayload.groups.length + 1}`,
+          createdAt
+        };
+
+        imagesPayload = {
+          ...imagesPayload,
+          groups: [...imagesPayload.groups, next]
+        };
+
+        return new Response(JSON.stringify(next), {
+          status: 201,
+          headers: { "content-type": "application/json" }
+        });
+      }
+
+      if (url.includes("/api/plugins/images/") && url.endsWith("/group") && method === "PUT") {
+        const imageId = url.split("/")[4] ?? "";
+        const bodyText = typeof init?.body === "string" ? init.body : "{}";
+        const body = JSON.parse(bodyText) as { groupId: string | null };
+        const assignedGroup = body.groupId ? imagesPayload.groups.find((group) => group.id === body.groupId) ?? null : null;
+
+        imagesPayload = {
+          ...imagesPayload,
+          images: imagesPayload.images.map((image) =>
+            image.id === imageId
+              ? {
+                  ...image,
+                  groupId: body.groupId,
+                  groupName: assignedGroup?.name ?? null
+                }
+              : image
+          )
+        };
+
+        const updated = imagesPayload.images.find((image) => image.id === imageId) ?? null;
+
+        if (!updated) {
+          return new Response(JSON.stringify({ error: "Image not found" }), {
+            status: 404,
+            headers: { "content-type": "application/json" }
+          });
+        }
+
+        return new Response(JSON.stringify(updated), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+
+      if (url.includes("/api/plugins/images/") && method === "DELETE") {
+        const imageId = url.split("/").at(-1) ?? "";
+        imagesPayload = {
+          ...imagesPayload,
+          images: imagesPayload.images.filter((image) => image.id !== imageId)
+        };
+
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
       }
 
       if (url.includes("/api/plugins/custom-slides/") && method === "DELETE") {
@@ -490,7 +606,46 @@ describe("control-panel shell page", () => {
     expect(screen.getByText("New Song")).toBeInTheDocument();
   });
 
-  test("deleting custom slides removes the item from library after refresh", async () => {
+  test("images library supports group creation, assignment, and deletion", async () => {
+    imagesPayload = {
+      images: [
+        {
+          id: "img-1",
+          filename: "Cross",
+          path: "/media/images/cross.jpg",
+          groupId: null,
+          groupName: null,
+          createdAt: new Date(2026, 0, 1).toISOString()
+        }
+      ],
+      groups: []
+    };
+
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Images" })).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("tab", { name: "Images" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Cross")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Upload" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "New Group" })).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Delete Cross" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Deleted Cross.")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Cross")).not.toBeInTheDocument();
+  });
+
+  test("deletes a custom slide item through in-app confirmation", async () => {
     customSlideSets = [
       {
         id: "set-1",

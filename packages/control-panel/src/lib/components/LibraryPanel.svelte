@@ -12,6 +12,11 @@
     deletingContentId?: string | null;
     songSearchQuery?: string;
     onSongSearchQueryChange?: (query: string) => void;
+    imageGroupOptions?: Array<{ id: string; name: string; imageCount: number }>;
+    assigningImageId?: string | null;
+    creatingImageGroup?: boolean;
+    onAssignImageGroup?: (imageId: string, groupId: string | null) => void;
+    onCreateImageGroup?: () => void;
     onCreateItem?: () => void;
     onEditItem?: (item: LibraryItemSummary) => void;
     onDeleteItem?: (item: LibraryItemSummary) => void;
@@ -28,6 +33,11 @@
     deletingContentId = null,
     songSearchQuery = "",
     onSongSearchQueryChange,
+    imageGroupOptions = [],
+    assigningImageId = null,
+    creatingImageGroup = false,
+    onAssignImageGroup,
+    onCreateImageGroup,
     onCreateItem,
     onEditItem,
     onDeleteItem
@@ -64,6 +74,8 @@
 
     return libraryItemsByPlugin[pluginId] ?? [];
   });
+
+  const isImagesSelected = $derived.by(() => selectedPlugin?.id === "images");
 </script>
 
 <section class="region library-panel" aria-label="Library panel">
@@ -103,7 +115,16 @@
           </div>
 
           {#if canManageSelectedPlugin}
-            <button type="button" class="create-button" onclick={() => onCreateItem?.()}>Create</button>
+            <div class="plugin-header-actions">
+              {#if isImagesSelected}
+                <button type="button" class="secondary create-button" onclick={() => onCreateImageGroup?.()} disabled={creatingImageGroup}>
+                  {creatingImageGroup ? "Creating..." : "New Group"}
+                </button>
+              {/if}
+              <button type="button" class="create-button" onclick={() => onCreateItem?.()}>
+                {isImagesSelected ? "Upload" : "Create"}
+              </button>
+            </div>
           {/if}
         </div>
 
@@ -129,12 +150,23 @@
           <ul class="library-items">
             {#each selectedLibraryItems as item}
               <li>
-                <div>
-                  <p class="item-title">{item.title}</p>
-                  <small>{item.pluginType}</small>
-                  {#if item.slideCount !== undefined}
-                    <small class="meta">{item.slideCount} slide{item.slideCount === 1 ? "" : "s"}</small>
+                <div class="item-info">
+                  {#if item.thumbnailUrl}
+                    <div class="thumb-wrap" aria-hidden="true">
+                      <img class="thumb" src={item.thumbnailUrl} alt="" loading="lazy" />
+                    </div>
                   {/if}
+
+                  <div>
+                    <p class="item-title">{item.title}</p>
+                    <small>{item.pluginType}</small>
+                    {#if item.slideCount !== undefined}
+                      <small class="meta">{item.slideCount} slide{item.slideCount === 1 ? "" : "s"}</small>
+                    {/if}
+                    {#if isImagesSelected && item.groupName}
+                      <small class="meta">Group: {item.groupName}</small>
+                    {/if}
+                  </div>
                 </div>
                 <div class="item-actions">
                   <button
@@ -151,19 +183,45 @@
                     {addingContentId === item.id ? "Adding..." : "Add to Service"}
                   </button>
 
+                  {#if isImagesSelected && item.kind === "image"}
+                    <label class="group-assign">
+                      <span>Group</span>
+                      <select
+                        aria-label={`Assign group for ${item.title}`}
+                        disabled={assigningImageId === item.id}
+                        value={item.groupId ?? ""}
+                        onchange={(event) =>
+                          onAssignImageGroup?.(
+                            item.id,
+                            ((event.currentTarget as HTMLSelectElement).value || null) as string | null
+                          )}
+                      >
+                        <option value="">Ungrouped</option>
+                        {#each imageGroupOptions as group}
+                          <option value={group.id}>{group.name} ({group.imageCount})</option>
+                        {/each}
+                      </select>
+                    </label>
+                  {/if}
+
                   {#if canManageSelectedPlugin}
-                    <button type="button" class="secondary" aria-label={`Edit ${item.title}`} onclick={() => onEditItem?.(item)}>
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      class="danger"
-                      aria-label={`Delete ${item.title}`}
-                      disabled={deletingContentId === item.id}
-                      onclick={() => onDeleteItem?.(item)}
-                    >
-                      {deletingContentId === item.id ? "Deleting..." : "Delete"}
-                    </button>
+                    {#if !isImagesSelected}
+                      <button type="button" class="secondary" aria-label={`Edit ${item.title}`} onclick={() => onEditItem?.(item)}>
+                        Edit
+                      </button>
+                    {/if}
+
+                    {#if !isImagesSelected || item.kind === "image"}
+                      <button
+                        type="button"
+                        class="danger"
+                        aria-label={`Delete ${item.title}`}
+                        disabled={deletingContentId === item.id}
+                        onclick={() => onDeleteItem?.(item)}
+                      >
+                        {deletingContentId === item.id ? "Deleting..." : "Delete"}
+                      </button>
+                    {/if}
                   {/if}
                 </div>
               </li>
@@ -238,10 +296,10 @@
     gap: 0.5rem;
   }
 
-  .plugin-panel h3 {
-    margin: 0;
-    font-size: 0.95rem;
-    color: #f8fafc;
+  .plugin-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
   }
 
   .create-button {
@@ -254,6 +312,12 @@
     font-weight: 600;
     padding: 0.3rem 0.55rem;
     cursor: pointer;
+  }
+
+  .create-button.secondary {
+    border-color: #334155;
+    background: #1f2937;
+    color: #f1f5f9;
   }
 
   .description {
@@ -318,6 +382,31 @@
     background: #111827;
   }
 
+  .item-info {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .thumb-wrap {
+    width: 78px;
+    height: 44px;
+    border-radius: 0.45rem;
+    overflow: hidden;
+    border: 1px solid #334155;
+    background: #030712;
+    flex: 0 0 auto;
+  }
+
+  .thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
   .item-title {
     margin: 0;
     color: #f8fafc;
@@ -338,6 +427,34 @@
     display: flex;
     align-items: center;
     gap: 0.35rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .group-assign {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    border: 1px solid #334155;
+    border-radius: 0.45rem;
+    background: #0f172a;
+    color: #cbd5e1;
+    padding: 0.22rem 0.34rem;
+    font-size: 0.74rem;
+  }
+
+  .group-assign span {
+    opacity: 0.85;
+  }
+
+  .group-assign select {
+    border: 1px solid #334155;
+    border-radius: 0.35rem;
+    background: #111827;
+    color: #f8fafc;
+    font: inherit;
+    font-size: 0.74rem;
+    padding: 0.22rem 0.3rem;
   }
 
   .library-items button {

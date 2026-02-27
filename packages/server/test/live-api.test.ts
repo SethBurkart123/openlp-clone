@@ -61,6 +61,51 @@ const createLiveApiApp = async () => {
 
       context.registerSlideType(
         {
+          id: "images",
+          label: "Images"
+        },
+        async () => "<div>images renderer</div>"
+      );
+
+      context.registerSlideResolver("images", (request) => {
+        if (request.contentId.startsWith("group:")) {
+          return [
+            {
+              id: "images:group:0",
+              title: "Group Image 1",
+              text: "Group Image 1",
+              content: {
+                imageUrl: "/media/images/group-1.jpg",
+                path: "/media/images/group-1.jpg"
+              }
+            },
+            {
+              id: "images:group:1",
+              title: "Group Image 2",
+              text: "Group Image 2",
+              content: {
+                imageUrl: "/media/images/group-2.jpg",
+                path: "/media/images/group-2.jpg"
+              }
+            }
+          ];
+        }
+
+        return [
+          {
+            id: "images:single:0",
+            title: "Single Image",
+            text: "Single Image",
+            content: {
+              imageUrl: "/media/images/single.jpg",
+              path: "/media/images/single.jpg"
+            }
+          }
+        ];
+      });
+
+      context.registerSlideType(
+        {
           id: "media",
           label: "Media"
         },

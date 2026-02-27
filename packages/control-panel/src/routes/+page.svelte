@@ -13,6 +13,7 @@
     AddToServiceInput,
     ControlConnectionStatus,
     ControlLiveState,
+    ImageGroupSummary,
     LibraryItemSummary,
     PluginSummary,
     ServiceItemSummary,
@@ -25,6 +26,7 @@
   const pluginEndpoint = "/api/plugins";
   const customSlidesEndpoint = "/api/plugins/custom-slides";
   const songsEndpoint = "/api/plugins/songs";
+  const imagesEndpoint = "/api/plugins/images";
   const themesEndpoint = "/api/themes";
   const servicesEndpoint = "/api/services";
   const liveEndpoint = "/api/live";
@@ -32,6 +34,7 @@
   const reconnectDelayMs = 1_500;
   const customSlidesPluginId = "custom-slides";
   const songsPluginId = "songs";
+  const imagesPluginId = "images";
   const songSectionTypeOrder: SongSectionType[] = ["verse", "chorus", "bridge", "pre-chorus", "tag", "intro", "outro"];
 
   const initialLiveState: ControlLiveState = {
@@ -58,10 +61,17 @@
     description: "Verse-structured song library"
   };
 
+  const fallbackImagesPlugin: PluginSummary = {
+    id: imagesPluginId,
+    name: imagesPluginId,
+    version: "0.1.0",
+    label: "Images",
+    description: "Upload images and organize them into groups"
+  };
+
   const defaultLibraryTitlesByPlugin: Record<string, string[]> = {
     "custom-slides": ["Welcome", "Announcements", "Benediction"],
     songs: ["Amazing Grace", "How Great Is Our God", "Doxology"],
-    images: ["Sunrise Background", "Cross Image", "Landscape"],
     media: ["Intro Video", "Countdown", "Closing Audio"]
   };
 
@@ -80,6 +90,10 @@
         item: LibraryItemSummary;
       }
     | {
+        type: "delete-image";
+        item: LibraryItemSummary;
+      }
+    | {
         type: "delete-theme";
         themeId: string;
         title: string;
@@ -90,6 +104,21 @@
     type: SongSectionType;
     label: string;
     lyrics: string;
+  }
+
+  interface ImageApiRecord {
+    id: string;
+    filename: string;
+    path: string;
+    groupId: string | null;
+    groupName: string | null;
+    createdAt: string;
+  }
+
+  interface ImageGroupApiRecord {
+    id: string;
+    name: string;
+    createdAt: string;
   }
 
   interface SongApiSection {
@@ -188,9 +217,13 @@
   let songsEditorSections = $state<EditableSongSection[]>([]);
   let songsSaving = $state(false);
   let deletingSongId = $state<string | null>(null);
+  let deletingImageId = $state<string | null>(null);
   let songsSearchQuery = $state("");
   let songsSearchRequestSequence = 0;
 
+  let imageGroupOptions = $state<ImageGroupSummary[]>([]);
+  let creatingImageGroup = $state(false);
+  let assigningImageId = $state<string | null>(null);
   let currentService = $state<ServiceSummary | null>(null);
   let serviceItems = $state<ServiceItemSummary[]>([]);
   let selectedServiceItemId = $state<string | null>(null);
@@ -275,6 +308,14 @@
       };
     }
 
+    if (pendingConfirmationAction.type === "delete-image") {
+      return {
+        title: "Confirm image deletion",
+        message: `Delete "${pendingConfirmationAction.item.title}"? This cannot be undone.`,
+        confirmLabel: "Delete"
+      };
+    }
+
     return {
       title: "Confirm theme deletion",
       message: `Delete "${pendingConfirmationAction.title}"? This cannot be undone.`,
@@ -328,6 +369,20 @@
       }
     }
 
+    if (item.pluginType === imagesPluginId) {
+      const directKey = `${imagesPluginId}:${item.contentId}`;
+
+      if (contentTitleById[directKey]) {
+        return contentTitleById[directKey]!;
+      }
+
+      const fallbackKey = `${imagesPluginId}:images:${item.contentId}`;
+
+      if (contentTitleById[fallbackKey]) {
+        return contentTitleById[fallbackKey]!;
+      }
+    }
+
     return contentTitleById[item.contentId] ?? item.contentId;
   };
 
@@ -364,15 +419,80 @@
     };
   };
 
-  const toSongLibraryItem = (song: SongApiSummary): LibraryItemSummary => {
+  const toImageGroupSummary = (
+    group: ImageGroupApiRecord,
+    imageCountByGroupId: Map<string, number>
+  ): ImageGroupSummary => {
     return {
-      id: song.id,
-      title: song.title,
-      pluginType: songsPluginId,
-      slideCount: song.sectionCount,
-      createdAt: song.createdAt,
-      updatedAt: song.updatedAt
+      id: group.id,
+      name: group.name,
+      createdAt: group.createdAt,
+      imageCount: imageCountByGroupId.get(group.id) ?? 0
     };
+  };
+
+  const toImageGroupLibraryItem = (group: ImageGroupSummary): LibraryItemSummary => {
+    return {
+      id: `group:${group.id}`,
+      title: group.name,
+      pluginType: imagesPluginId,
+      slideCount: group.imageCount,
+      createdAt: group.createdAt,
+      updatedAt: group.createdAt,
+      kind: "group",
+      groupId: group.id,
+      groupName: group.name
+    };
+  };
+
+  const toImageLibraryItem = (image: ImageApiRecord): LibraryItemSummary => {
+    return {
+      id: image.id,
+      title: image.filename,
+      pluginType: imagesPluginId,
+      slideCount: 1,
+      createdAt: image.createdAt,
+      updatedAt: image.createdAt,
+      thumbnailUrl: image.path,
+      groupId: image.groupId,
+      groupName: image.groupName,
+      kind: "image"
+    };
+  };
+
+  const applyImagesLibraryItems = (items: LibraryItemSummary[], groups: ImageGroupSummary[]) => {
+    libraryItemsByPlugin = {
+      ...libraryItemsByPlugin,
+      [imagesPluginId]: items
+    };
+
+    imageGroupOptions = groups;
+
+    const nextTitles = { ...contentTitleById };
+
+    Object.keys(nextTitles).forEach((key) => {
+      if (key.startsWith(`${imagesPluginId}:`)) {
+        delete nextTitles[key];
+      }
+    });
+
+    items.forEach((item) => {
+      nextTitles[`${imagesPluginId}:${item.id}`] = item.title;
+    });
+
+    contentTitleById = nextTitles;
+  };
+
+  const removeImageLibraryItem = (imageId: string): LibraryItemSummary[] => {
+    const existing = libraryItemsByPlugin[imagesPluginId] ?? [];
+    const next = existing.filter((item) => item.id !== imageId);
+
+    libraryItemsByPlugin = {
+      ...libraryItemsByPlugin,
+      [imagesPluginId]: next
+    };
+
+    return existing;
   };
 
   const applySongsLibraryItems = (items: LibraryItemSummary[]) => {
@@ -401,6 +521,17 @@
     const next = existing.filter((item) => item.id !== songId);
     applySongsLibraryItems(next);
     return existing;
+  };
+
+  const toSongLibraryItem = (song: SongApiSummary): LibraryItemSummary => {
+    return {
+      id: song.id,
+      title: song.title,
+      pluginType: songsPluginId,
+      slideCount: song.sectionCount,
+      createdAt: song.createdAt,
+      updatedAt: song.updatedAt
+    };
   };
 
   const mapCustomSlidesLibraryItems = (
@@ -437,6 +568,18 @@
   interface LoadCustomSlidesLibraryResult {
     ok: boolean;
     items: LibraryItemSummary[];
+  }
+
+  interface LoadImagesLibraryOptions {
+    surfaceErrors?: boolean;
+    preserveExisting?: boolean;
+    failureMessagePrefix?: string;
+  }
+
+  interface LoadImagesLibraryResult {
+    ok: boolean;
+    items: LibraryItemSummary[];
+    groups: ImageGroupSummary[];
   }
 
   const loadSongsLibrary = async (options: LoadSongsLibraryOptions = {}): Promise<LoadSongsLibraryResult> => {
@@ -487,6 +630,63 @@
     }
   };
 
+  const loadImagesLibrary = async (options: LoadImagesLibraryOptions = {}): Promise<LoadImagesLibraryResult> => {
+    const { surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
+
+    try {
+      const response = await fetch(imagesEndpoint, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to load images (${response.status})`);
+      }
+
+      const payload = (await response.json()) as {
+        images?: ImageApiRecord[];
+        groups?: ImageGroupApiRecord[];
+      };
+
+      const images = (payload.images ?? []).map((image) => toImageLibraryItem(image));
+      const imageCountByGroupId = new Map<string, number>();
+
+      images.forEach((image) => {
+        if (image.groupId) {
+          imageCountByGroupId.set(image.groupId, (imageCountByGroupId.get(image.groupId) ?? 0) + 1);
+        }
+      });
+
+      const groups = (payload.groups ?? []).map((group) => toImageGroupSummary(group, imageCountByGroupId));
+      const groupItems = groups.map((group) => toImageGroupLibraryItem(group));
+      const nextItems = [...groupItems, ...images];
+
+      applyImagesLibraryItems(nextItems, groups);
+
+      return {
+        ok: true,
+        items: nextItems,
+        groups
+      };
+    } catch (error) {
+      if (!preserveExisting) {
+        applyImagesLibraryItems([], []);
+      }
+
+      if (surfaceErrors) {
+        const message = error instanceof Error ? error.message : "Unknown error";
+        serviceMessage = `${failureMessagePrefix ?? "Could not refresh images library"}: ${message}.`;
+      }
+
+      return {
+        ok: false,
+        items: libraryItemsByPlugin[imagesPluginId] ?? [],
+        groups: imageGroupOptions
+      };
+    }
+  };
+
   const applyCustomSlidesLibraryItems = (mapped: LibraryItemSummary[]) => {
     libraryItemsByPlugin = {
       ...libraryItemsByPlugin,
@@ -532,7 +732,7 @@
     const nextItems: Record<string, LibraryItemSummary[]> = {};
 
     nextPlugins.forEach((plugin) => {
-      if (plugin.id === customSlidesPluginId || plugin.id === songsPluginId) {
+      if (plugin.id === customSlidesPluginId || plugin.id === songsPluginId || plugin.id === imagesPluginId) {
         nextItems[plugin.id] = libraryItemsByPlugin[plugin.id] ?? [];
         return;
       }
@@ -552,7 +752,9 @@
             ? `${customSlidesPluginId}:${item.id}`
             : item.pluginType === songsPluginId
               ? `${songsPluginId}:${item.id}`
-              : item.id;
+              : item.pluginType === imagesPluginId
+                ? `${imagesPluginId}:${item.id}`
+                : item.id;
         nextTitles[contentKey] = item.title;
       });
 
@@ -1303,7 +1505,9 @@
           ? `${customSlidesPluginId}:${item.contentId}`
           : item.pluginType === songsPluginId
             ? `${songsPluginId}:${item.contentId}`
-            : item.contentId;
+            : item.pluginType === imagesPluginId
+              ? `${imagesPluginId}:${item.contentId}`
+              : item.contentId;
 
       nextTitles[contentKey] = item.title;
     });
@@ -1588,7 +1792,9 @@
           ? `${customSlidesPluginId}:${input.contentId}`
           : input.pluginType === songsPluginId
             ? `${songsPluginId}:${input.contentId}`
-            : input.contentId;
+            : input.pluginType === imagesPluginId
+              ? `${imagesPluginId}:${input.contentId}`
+              : input.contentId;
 
       contentTitleById = {
         ...contentTitleById,
@@ -2104,7 +2310,7 @@
         return;
       }
 
-      if (refreshResult.items.some((libraryItem) => libraryItem.id === item.id)) {
+      if (refreshResult.items.some((libraryItem: LibraryItemSummary) => libraryItem.id === item.id)) {
         applyCustomSlidesLibraryItems(previousCustomSlidesItems);
         serviceMessage = `Delete completed, but ${item.title} is still visible. Please retry or reload.`;
         return;
@@ -2344,7 +2550,7 @@
         return;
       }
 
-      if (refreshResult.items.some((libraryItem) => libraryItem.id === item.id)) {
+      if (refreshResult.items.some((libraryItem: LibraryItemSummary) => libraryItem.id === item.id)) {
         applySongsLibraryItems(previousSongItems);
         serviceMessage = `Delete completed, but ${item.title} is still visible. Please retry or reload.`;
         return;
@@ -2359,28 +2565,266 @@
     }
   };
 
-  const deleteSong = (item: LibraryItemSummary) => {
-    if (deletingSongId) {
+  const toDataUrl = async (file: File): Promise<string> => {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+
+      reader.addEventListener("load", () => {
+        if (typeof reader.result === "string") {
+          resolve(reader.result);
+          return;
+        }
+
+        reject(new Error("Failed to read image file."));
+      });
+
+      reader.addEventListener("error", () => {
+        reject(new Error("Failed to read image file."));
+      });
+
+      reader.readAsDataURL(file);
+    });
+
+    return dataUrl;
+  };
+
+  const uploadImage = async () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.multiple = false;
+
+    await new Promise<void>((resolve) => {
+      input.addEventListener(
+        "change",
+        () => {
+          resolve();
+        },
+        { once: true }
+      );
+
+      input.click();
+    });
+
+    const selected = input.files?.[0];
+
+    if (!selected) {
       return;
     }
 
-    pendingConfirmationAction = {
-      type: "delete-song",
-      item
+    addingContentId = "images:upload";
+    serviceMessage = null;
+
+    const optimisticId = `temp-image:${crypto.randomUUID()}`;
+    const optimisticUrl = await toDataUrl(selected).catch(() => "");
+    const optimisticTimestamp = new Date().toISOString();
+    const optimisticItem: LibraryItemSummary = {
+      id: optimisticId,
+      title: selected.name,
+      pluginType: imagesPluginId,
+      slideCount: 1,
+      thumbnailUrl: optimisticUrl,
+      groupId: null,
+      groupName: null,
+      createdAt: optimisticTimestamp,
+      updatedAt: optimisticTimestamp,
+      kind: "image"
     };
+
+    const existing = libraryItemsByPlugin[imagesPluginId] ?? [];
+    applyImagesLibraryItems([optimisticItem, ...existing], imageGroupOptions);
+
+    try {
+      const formData = new FormData();
+      formData.set("file", selected);
+
+      const response = await fetch(`${imagesEndpoint}/upload`, {
+        method: "POST",
+        body: formData
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to upload image (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const refreshResult = await loadImagesLibrary({
+        surfaceErrors: true,
+        preserveExisting: true,
+        failureMessagePrefix: `Uploaded ${selected.name}, but image refresh failed`
+      });
+
+      if (!refreshResult.ok) {
+        return;
+      }
+
+      serviceMessage = `Uploaded ${selected.name}.`;
+    } catch (error) {
+      applyImagesLibraryItems(existing, imageGroupOptions);
+      serviceMessage = error instanceof Error ? error.message : "Could not upload image.";
+    } finally {
+      addingContentId = null;
+    }
   };
 
-  const handleSongSearchQueryChange = (query: string) => {
-    songsSearchQuery = query;
+  const createImageGroup = async () => {
+    if (creatingImageGroup) {
+      return;
+    }
 
-    void loadSongsLibrary({
-      query
+    const proposed = window.prompt("Name for image group", "");
+    const name = proposed?.trim() ?? "";
+
+    if (name.length === 0) {
+      return;
+    }
+
+    creatingImageGroup = true;
+
+    try {
+      const response = await fetch(`${imagesEndpoint}/groups`, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          name
+        })
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to create group (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const refreshResult = await loadImagesLibrary({
+        surfaceErrors: true,
+        preserveExisting: true,
+        failureMessagePrefix: `Created ${name}, but image refresh failed`
+      });
+
+      if (!refreshResult.ok) {
+        return;
+      }
+
+      serviceMessage = `Created image group ${name}.`;
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : "Could not create image group.";
+    } finally {
+      creatingImageGroup = false;
+    }
+  };
+
+  const assignImageGroup = async (imageId: string, groupId: string | null) => {
+    if (assigningImageId) {
+      return;
+    }
+
+    assigningImageId = imageId;
+
+    const existingItems = libraryItemsByPlugin[imagesPluginId] ?? [];
+    const selectedGroup = groupId ? imageGroupOptions.find((group) => group.id === groupId) : null;
+    const optimisticItems = existingItems.map((item) => {
+      if (item.id !== imageId) {
+        return item;
+      }
+
+      return {
+        ...item,
+        groupId,
+        groupName: selectedGroup?.name ?? null
+      };
     });
+
+    applyImagesLibraryItems(optimisticItems, imageGroupOptions);
+
+    try {
+      const response = await fetch(`${imagesEndpoint}/${imageId}/group`, {
+        method: "PUT",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          groupId
+        })
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to assign image group (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const refreshResult = await loadImagesLibrary({
+        surfaceErrors: true,
+        preserveExisting: true,
+        failureMessagePrefix: "Updated image group assignment, but refresh failed"
+      });
+
+      if (!refreshResult.ok) {
+        return;
+      }
+
+      serviceMessage = "Updated image group assignment.";
+    } catch (error) {
+      applyImagesLibraryItems(existingItems, imageGroupOptions);
+      serviceMessage = error instanceof Error ? error.message : "Could not update image group assignment.";
+    } finally {
+      assigningImageId = null;
+    }
+  };
+
+  const confirmDeleteImage = async (item: LibraryItemSummary) => {
+    deletingImageId = item.id;
+    const previousItems = removeImageLibraryItem(item.id);
+
+    try {
+      const response = await fetch(`${imagesEndpoint}/${item.id}`, {
+        method: "DELETE",
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        const errorMessage = await parseErrorMessage(response, `Failed to delete image (${response.status})`);
+        throw new Error(errorMessage);
+      }
+
+      const refreshResult = await loadImagesLibrary({
+        surfaceErrors: true,
+        preserveExisting: true,
+        failureMessagePrefix: `Deleted ${item.title}, but image refresh failed`
+      });
+
+      if (!refreshResult.ok) {
+        return;
+      }
+
+      if (refreshResult.items.some((libraryItem: LibraryItemSummary) => libraryItem.id === item.id)) {
+        applyImagesLibraryItems(previousItems, imageGroupOptions);
+        serviceMessage = `Delete completed, but ${item.title} is still visible. Please retry or reload.`;
+        return;
+      }
+
+      serviceMessage = `Deleted ${item.title}.`;
+    } catch (error) {
+      applyImagesLibraryItems(previousItems, imageGroupOptions);
+      serviceMessage = error instanceof Error ? error.message : "Could not delete this image.";
+    } finally {
+      deletingImageId = null;
+    }
   };
 
   const openCreateManagedLibraryItem = () => {
     if (selectedPluginId === songsPluginId) {
       openCreateSongsEditor();
+      return;
+    }
+
+    if (selectedPluginId === imagesPluginId) {
+      void uploadImage();
       return;
     }
 
@@ -2393,6 +2837,10 @@
       return;
     }
 
+    if (item.pluginType === imagesPluginId) {
+      return;
+    }
+
     void openEditCustomSlidesEditor(item);
   };
 
@@ -2402,7 +2850,42 @@
       return;
     }
 
+    if (item.pluginType === imagesPluginId) {
+      deleteImage(item);
+      return;
+    }
+
     deleteCustomSlidesSet(item);
+  };
+
+  const deleteSong = (item: LibraryItemSummary) => {
+    if (deletingSongId) {
+      return;
+    }
+
+    pendingConfirmationAction = {
+      type: "delete-song",
+      item
+    };
+  };
+
+  const deleteImage = (item: LibraryItemSummary) => {
+    if (deletingImageId) {
+      return;
+    }
+
+    pendingConfirmationAction = {
+      type: "delete-image",
+      item
+    };
+  };
+
+  const handleSongSearchQueryChange = (query: string) => {
+    songsSearchQuery = query;
+
+    void loadSongsLibrary({
+      query
+    });
   };
 
   const dismissPendingConfirmation = () => {
@@ -2433,6 +2916,11 @@
       return;
     }
 
+    if (pendingAction.type === "delete-image") {
+      await confirmDeleteImage(pendingAction.item);
+      return;
+    }
+
     await confirmDeleteTheme(pendingAction.themeId, pendingAction.title);
   };
 
@@ -2453,9 +2941,9 @@
       };
 
       const fetchedPlugins = payload.plugins ?? [];
-      plugins = fetchedPlugins.length > 0 ? fetchedPlugins : [fallbackPlugin, fallbackSongsPlugin];
+      plugins = fetchedPlugins.length > 0 ? fetchedPlugins : [fallbackPlugin, fallbackSongsPlugin, fallbackImagesPlugin];
     } catch {
-      plugins = [fallbackPlugin, fallbackSongsPlugin];
+      plugins = [fallbackPlugin, fallbackSongsPlugin, fallbackImagesPlugin];
     }
 
     if (!plugins.some((plugin) => plugin.id === customSlidesPluginId)) {
@@ -2466,8 +2954,12 @@
       plugins = [...plugins, fallbackSongsPlugin];
     }
 
+    if (!plugins.some((plugin) => plugin.id === imagesPluginId)) {
+      plugins = [...plugins, fallbackImagesPlugin];
+    }
+
     refreshLibraryItems(plugins);
-    await Promise.all([loadCustomSlidesLibrary(), loadSongsLibrary({ query: songsSearchQuery })]);
+    await Promise.all([loadCustomSlidesLibrary(), loadSongsLibrary({ query: songsSearchQuery }), loadImagesLibrary()]);
 
     if (!selectedPluginId || !plugins.some((plugin) => plugin.id === selectedPluginId)) {
       selectedPluginId = plugins[0]?.id ?? null;
@@ -2841,9 +3333,14 @@
       {selectedPluginId}
       {libraryItemsByPlugin}
       {addingContentId}
-      managePluginIds={[customSlidesPluginId, songsPluginId]}
-      deletingContentId={deletingCustomSlidesId ?? deletingSongId}
+      managePluginIds={[customSlidesPluginId, songsPluginId, imagesPluginId]}
+      deletingContentId={deletingCustomSlidesId ?? deletingSongId ?? deletingImageId}
       songSearchQuery={songsSearchQuery}
+      imageGroupOptions={imageGroupOptions}
+      {assigningImageId}
+      {creatingImageGroup}
+      onAssignImageGroup={assignImageGroup}
+      onCreateImageGroup={createImageGroup}
       onSongSearchQueryChange={handleSongSearchQueryChange}
       onPluginSelect={(pluginId) => {
         selectedPluginId = pluginId;

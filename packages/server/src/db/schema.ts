@@ -72,6 +72,24 @@ export const songs = sqliteTable("songs", {
     .default(sql`(unixepoch() * 1000)`)
 });
 
+export const imageGroups = sqliteTable("image_groups", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`)
+});
+
+export const images = sqliteTable("images", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  filename: text("filename").notNull(),
+  path: text("path").notNull(),
+  groupId: integer("group_id").references(() => imageGroups.id, { onDelete: "set null" }),
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`)
+});
+
 export const songSections = sqliteTable("song_sections", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   songId: integer("song_id")
