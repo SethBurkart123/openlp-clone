@@ -1,0 +1,56 @@
+{
+  "featureId": "service-persistence",
+  "reviewedAt": "2026-02-27T16:05:00Z",
+  "commitId": "bd9b61547963e19f232a92bcd77cb814f35d9170",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature delivers core save/load persistence flows and adds meaningful backend/frontend tests, but it is not fully correct for mixed plugin services: persisted preview/load logic treats recognized plugin types without store support as missing content, which will incorrectly flag and potentially degrade images/media items now that those plugins are loaded. Test coverage is also narrowly scoped to songs+custom-slides and does not exercise mixed content including other plugin types, leaving this regression undetected.",
+    "issues": [
+      {
+        "file": "packages/server/src/services/persistence.ts",
+        "line": 8,
+        "severity": "blocking",
+        "description": "knownPluginTypes is hard-coded to [\"custom-slides\", \"songs\"], but the app loads images/media plugins too. This causes persistence behavior to diverge by plugin type rather than by actual resolver/store availability."
+      },
+      {
+        "file": "packages/server/src/services/persistence.ts",
+        "line": 724,
+        "severity": "blocking",
+        "description": "resolveContentSnapshot marks any plugin in knownPluginTypes without corresponding store resolution as exists:false (missing-content). For mixed services including current scaffold plugins (images/media), persistence preview/load can produce false missing-content warnings and null metadata even when items should be treated as pass-through content references."
+      },
+      {
+        "file": "packages/server/test/service-persistence.test.ts",
+        "line": 99,
+        "severity": "non_blocking",
+        "description": "Persistence tests only seed songs + custom-slides and do not cover mixed services with other plugin types or unknown/pass-through plugin entries, so the mixed-content regression path is not exercised."
+      },
+      {
+        "file": "packages/control-panel/src/test/page-shell.vitest.ts",
+        "line": 664,
+        "severity": "non_blocking",
+        "description": "Shortcut coverage validates Ctrl+S only. The implementation supports metaKey (Cmd+S), but there is no explicit test for that path, leaving macOS-specific regression risk untested."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "conventions",
+      "observation": "Service persistence implementation assumes a fixed set of resolvable plugin types rather than deriving behavior from plugin capabilities. This convention is not documented in AGENTS/library and now conflicts with runtime plugin loading breadth.",
+      "evidence": "packages/server/src/app.ts:59 loads custom-slides, songs, images, media; packages/server/src/services/persistence.ts:8 restricts knownPluginTypes to custom-slides/songs and line 724 marks known types as missing when unresolved."
+    },
+    {
+      "area": "knowledge",
+      "observation": "Library architecture docs describe plugin-first extensibility but do not capture persistence behavior expectations for plugins that lack dedicated metadata resolvers/stores, which likely contributed to the hard-coded type handling.",
+      "evidence": "/Users/sethburkart/Documents/Coding/openlp-clone/.factory/library/architecture.md (plugin-first principles) versus concrete persistence branching in packages/server/src/services/persistence.ts:640-733."
+    },
+    {
+      "area": "skills",
+      "observation": "Skill feedback indicates manual verification was skipped in favor of automated tests. Given the mixed-plugin edge case missed here, current skill guidance may need stronger emphasis on cross-plugin scenario checks for persistence features.",
+      "evidence": "Handoff skillFeedback in /Users/sethburkart/.factory/missions/53058e95-a1df-4697-a0fe-6e901ad7de24/handoffs/2026-02-27T14-44-26-196Z__service-persistence__b1ab3e3a-2884-4dd1-a25c-fa16769bd605.json (followedProcedure=false; manual verification deviation)."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "FAIL: Save/load is largely implemented, but mixed-content correctness is incomplete due to plugin-type-specific missing-content logic that can mis-handle non-song/custom-slide items in persisted services, and tests did not cover this path."
+}

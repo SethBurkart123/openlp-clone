@@ -1,0 +1,40 @@
+{
+  "featureId": "songs-plugin",
+  "reviewedAt": "2026-02-27T16:03:30Z",
+  "commitId": "3f3f45b",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature delivers substantial Songs functionality across schema, API, plugin resolver, control-panel editing/search, and targeted tests. However, there are two blocking correctness issues: client-side search can display stale/wrong results under out-of-order responses, and route id parsing accepts malformed ids like \"1abc\" as valid song ids. Test coverage is generally strong for CRUD/search/renderer/live, but does not cover these edge cases.",
+    "issues": [
+      {
+        "file": "packages/control-panel/src/routes/+page.svelte",
+        "line": 441,
+        "severity": "blocking",
+        "description": "Song search requests are fired on every input change without request cancellation or stale-response guards. Because loadSongsLibrary() directly applies whichever response resolves last, rapid typing/deleting can render stale results that do not match the current query. This violates reliable search behavior for VAL-SONG-004 under normal user interaction latency/race conditions."
+      },
+      {
+        "file": "packages/server/src/plugins/songs-routes.ts",
+        "line": 138,
+        "severity": "blocking",
+        "description": "parseSongId() uses Number.parseInt(value, 10) without full-string validation, so malformed ids such as \"1abc\" are accepted as id 1. This causes GET/PUT/DELETE /api/plugins/songs/:id to operate on valid records for invalid path params instead of returning 400. Existing tests only cover a numeric unknown id (9999) and miss malformed-id cases."
+      },
+      {
+        "file": "packages/server/src/plugins/songs-store.ts",
+        "line": 236,
+        "severity": "non_blocking",
+        "description": "createSong() retrieves the created row via orderBy(id).all().at(-1) after insert instead of a deterministic single-row retrieval tied to the insert operation. This matches existing code patterns in the repo but is brittle under concurrent writers and can pick the wrong row in multi-writer contexts."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "conventions",
+      "observation": "LiveEngine now hard-codes songs/custom-slides HTML rendering branches, which weakens the documented plugin-first renderer pattern and introduces plugin-specific coupling in server live orchestration.",
+      "evidence": "AGENTS.md states renderers are plugin-provided for display and architecture.md describes plugin-first rendering flow, but live engine imports plugin renderers directly and branches on pluginType in packages/server/src/live/live-engine.ts:11,541-555."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed songs-plugin commit 3f3f45b with handoff, transcript skeleton, diff, and tests. Implementation is broad and mostly solid, but I found two blocking issues: stale async search races in the control panel and malformed song-id parsing on server routes. Report marked fail until those correctness gaps are fixed and covered by tests."
+}

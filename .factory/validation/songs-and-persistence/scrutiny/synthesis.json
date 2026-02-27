@@ -1,0 +1,81 @@
+{
+  "milestone": "songs-and-persistence",
+  "round": 1,
+  "status": "fail",
+  "validatorsRun": {
+    "test": {
+      "passed": true,
+      "command": "bun test",
+      "exitCode": 0
+    },
+    "typecheck": {
+      "passed": true,
+      "command": "bun run typecheck",
+      "exitCode": 0
+    },
+    "lint": {
+      "passed": true,
+      "command": "bun run lint",
+      "exitCode": 0
+    }
+  },
+  "reviewsSummary": {
+    "total": 3,
+    "passed": 1,
+    "failed": 2,
+    "failedFeatures": [
+      "songs-plugin",
+      "service-persistence"
+    ]
+  },
+  "blockingIssues": [
+    {
+      "featureId": "songs-plugin",
+      "severity": "blocking",
+      "description": "Control-panel song search has async stale-response race: rapid query changes can show results that do not match current input due to missing request cancellation/response guards."
+    },
+    {
+      "featureId": "songs-plugin",
+      "severity": "blocking",
+      "description": "Song route id parsing accepts malformed IDs such as \"1abc\" via parseInt behavior, causing invalid params to operate on real records instead of returning 400."
+    },
+    {
+      "featureId": "service-persistence",
+      "severity": "blocking",
+      "description": "Persistence logic hard-codes known plugin types to custom-slides/songs, diverging from runtime plugin set and breaking mixed-content correctness expectations."
+    },
+    {
+      "featureId": "service-persistence",
+      "severity": "blocking",
+      "description": "Persistence content resolution marks recognized plugins without dedicated stores as missing content, creating false warnings/null metadata for mixed services."
+    }
+  ],
+  "appliedUpdates": [],
+  "suggestedGuidanceUpdates": [
+    {
+      "target": "AGENTS.md",
+      "suggestion": "Add an explicit extensibility rule for shared orchestration paths (e.g., live rendering and service persistence): avoid hard-coded plugin-type branching; derive behavior from plugin registry/capabilities and preserve unknown/unsupported plugin items as pass-through references.",
+      "evidence": "songs-plugin review found plugin-specific rendering branches in LiveEngine; service-persistence review found hard-coded knownPluginTypes and missing-content behavior tied to fixed plugin lists.",
+      "isSystemic": true
+    },
+    {
+      "target": "feature-worker skill",
+      "suggestion": "Require that verification commands in feature metadata be validated against the current repo so command filters actually match tests, and include a fallback command that runs the relevant changed tests when filters miss.",
+      "evidence": "slide-transitions review and handoff note that `bun test -- transition` matched no tests despite transition changes being validated through other test files.",
+      "isSystemic": false
+    },
+    {
+      "target": "feature-worker skill",
+      "suggestion": "Clarify minimum manual verification expectations for user-visible features (especially cross-plugin flows) even when automated tests pass, to reduce missed interaction-level regressions.",
+      "evidence": "service-persistence and slide-transitions handoff/review feedback highlighted skipped or empty manual checks; persistence review still found a mixed-plugin correctness gap not covered by current tests.",
+      "isSystemic": true
+    }
+  ],
+  "rejectedObservations": [
+    {
+      "observation": "Library architecture docs should document resolver expectations for persistence plugins lacking dedicated stores.",
+      "reason": "ambiguous"
+    }
+  ],
+  "previousRound": null
+}
