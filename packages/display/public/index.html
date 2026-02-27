@@ -525,6 +525,63 @@
           }
         };
 
+        const getActiveLayerElement = () => {
+          return STATE.activeLayer === "a" ? layerA : layerB;
+        };
+
+        const findActiveMediaElement = () => {
+          const activeLayer = getActiveLayerElement();
+          const candidate = activeLayer.querySelector("video, audio");
+
+          if (!(candidate instanceof HTMLElement)) {
+            return null;
+          }
+
+          if (typeof candidate.play !== "function" || typeof candidate.pause !== "function") {
+            return null;
+          }
+
+          return candidate;
+        };
+
+        const applyMediaTransportCommand = (command) => {
+          const mediaElement = findActiveMediaElement();
+
+          if (!mediaElement) {
+            return;
+          }
+
+          switch (command) {
+            case "play": {
+              const playResult = mediaElement.play();
+
+              if (playResult && typeof playResult.then === "function") {
+                playResult.catch(() => {
+                  // Ignore autoplay or transient playback rejections.
+                });
+              }
+              break;
+            }
+            case "pause": {
+              mediaElement.pause();
+              break;
+            }
+            case "stop": {
+              mediaElement.pause();
+
+              try {
+                mediaElement.currentTime = 0;
+              } catch {
+                // Some browsers can reject currentTime updates until metadata is loaded.
+              }
+              break;
+            }
+            default: {
+              break;
+            }
+          }
+        };
+
         const renderLiveSlide = (slide, useTransition = true, transitionType = TRANSITION_FADE) => {
           const rendered = getCachedOrRenderedSlide(slide);
 
@@ -881,6 +938,18 @@
             case "slide:preload-next":
             case "preload:next": {
               handlePreloadPayload(message.payload);
+              break;
+            }
+            case "live:media:play": {
+              applyMediaTransportCommand("play");
+              break;
+            }
+            case "live:media:pause": {
+              applyMediaTransportCommand("pause");
+              break;
+            }
+            case "live:media:stop": {
+              applyMediaTransportCommand("stop");
               break;
             }
             default: {
