@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import type { ConnectionType } from "@worship-presenter/core";
 import { createIdleLiveState, WebSocketSyncEngine } from "./websocket/sync-engine";
+import { createThemeRoutes } from "./themes/routes";
+import { createInMemoryThemeStore, type ThemeStore } from "./themes/store";
 
 const isConnectionType = (value: string | undefined): value is ConnectionType => {
   return value === "display" || value === "control";
@@ -18,10 +20,12 @@ const extractClientId = (value: string | undefined): string | undefined => {
 
 export interface CreateAppOptions {
   syncEngine?: WebSocketSyncEngine;
+  themeStore?: ThemeStore;
 }
 
 export const createApp = (options: CreateAppOptions = {}) => {
   const syncEngine = options.syncEngine ?? new WebSocketSyncEngine();
+  const themeStore = options.themeStore ?? createInMemoryThemeStore();
 
   syncEngine.setLiveState(createIdleLiveState());
 
@@ -30,6 +34,8 @@ export const createApp = (options: CreateAppOptions = {}) => {
   app.get("/health", (c) => {
     return c.json({ ok: true });
   });
+
+  app.route("/api/themes", createThemeRoutes(themeStore));
 
   app.get(
     "/ws",
@@ -71,7 +77,8 @@ export const createApp = (options: CreateAppOptions = {}) => {
 
   return {
     app,
-    syncEngine
+    syncEngine,
+    themeStore
   };
 };
 
@@ -79,3 +86,4 @@ const defaultAppInstance = createApp();
 
 export const app = defaultAppInstance.app;
 export const websocketSyncEngine = defaultAppInstance.syncEngine;
+

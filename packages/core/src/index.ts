@@ -22,6 +22,153 @@ export interface ThemeDefinition {
   isDefault: boolean;
 }
 
+export interface ThemeResolutionInput {
+  explicitThemeId?: string;
+  serviceItemThemeId?: string;
+}
+
+export interface ThemeEngineDependencies {
+  getThemeById(themeId: string): Promise<ThemeDefinition | null>;
+  getDefaultTheme(): Promise<ThemeDefinition>;
+}
+
+const isNonEmptyString = (value: unknown): value is string => {
+  return typeof value === "string" && value.trim().length > 0;
+};
+
+export const isThemeResolutionInput = (value: unknown): value is ThemeResolutionInput => {
+  return typeof value === "object" && value !== null;
+};
+
+const normalizeThemeId = (value: unknown): string | null => {
+  if (!isNonEmptyString(value)) {
+    return null;
+  }
+
+  return value.trim();
+};
+
+const createCandidateThemeIds = (input?: string | ThemeResolutionInput): string[] => {
+  if (!input) {
+    return [];
+  }
+
+  if (typeof input === "string") {
+    const directId = normalizeThemeId(input);
+    return directId ? [directId] : [];
+  }
+
+  const candidates = [normalizeThemeId(input.explicitThemeId), normalizeThemeId(input.serviceItemThemeId)].filter(
+    (candidate): candidate is string => candidate !== null
+  );
+
+  return [...new Set(candidates)];
+};
+
+export class DefaultThemeEngine implements ThemeEngine {
+  private readonly getThemeByIdFn: ThemeEngineDependencies["getThemeById"];
+  private readonly getDefaultThemeFn: ThemeEngineDependencies["getDefaultTheme"];
+
+  public constructor(options: ThemeEngineDependencies) {
+    this.getThemeByIdFn = options.getThemeById;
+    this.getDefaultThemeFn = options.getDefaultTheme;
+  }
+
+  public async resolveTheme(input?: string | ThemeResolutionInput): Promise<ThemeDefinition> {
+    for (const themeId of createCandidateThemeIds(input)) {
+      const resolved = await this.getThemeByIdFn(themeId);
+
+      if (resolved) {
+        return resolved;
+      }
+    }
+
+    return this.getDefaultThemeFn();
+  }
+}
+
+export const createDefaultTheme = (overrides: Partial<ThemeDefinition> = {}): ThemeDefinition => {
+  const theme: ThemeDefinition = {
+    id: overrides.id ?? "default-theme",
+    name: overrides.name ?? "Default Theme",
+    backgroundType: overrides.backgroundType ?? "solid",
+    fontFamily: overrides.fontFamily ?? "Inter",
+    fontSize: overrides.fontSize ?? 48,
+    fontColor: overrides.fontColor ?? "#ffffff",
+    textAlign: overrides.textAlign ?? "center",
+    isDefault: overrides.isDefault ?? true
+  };
+
+  if (theme.backgroundType === "solid") {
+    theme.backgroundColor = overrides.backgroundColor ?? "#000000";
+  }
+
+  if (theme.backgroundType === "gradient" && overrides.backgroundGradient) {
+    theme.backgroundGradient = overrides.backgroundGradient;
+  }
+
+  if (theme.backgroundType === "image" && overrides.backgroundImage) {
+    theme.backgroundImage = overrides.backgroundImage;
+  }
+
+  return theme;
+};
+
+const escapeCssUrl = (value: string): string => {
+  return value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+};
+
+const buildGradientCss = (gradient: BackgroundGradient | undefined): string | null => {
+  if (!gradient || gradient.colors.length < 2) {
+    return null;
+  }
+
+  const colors = gradient.colors.join(", ");
+
+  if (gradient.type === "radial") {
+    return `radial-gradient(circle, ${colors})`;
+  }
+
+  const angle = Number.isFinite(gradient.angle) ? gradient.angle : 180;
+  return `linear-gradient(${angle}deg, ${colors})`;
+};
+
+export const buildThemeCss = (theme: ThemeDefinition): string => {
+  const declarations = [
+    "width: 100%;",
+    "height: 100%;",
+    `font-family: ${theme.fontFamily};`,
+    `font-size: ${theme.fontSize}px;`,
+    `color: ${theme.fontColor};`,
+    `text-align: ${theme.textAlign};`
+  ];
+
+  if (theme.backgroundType === "solid") {
+    declarations.push(`background-color: ${theme.backgroundColor ?? "#000000"};`);
+  } else if (theme.backgroundType === "gradient") {
+    const gradientCss = buildGradientCss(theme.backgroundGradient);
+
+    if (gradientCss) {
+      declarations.push(`background-image: ${gradientCss};`);
+    } else {
+      declarations.push(`background-color: ${theme.backgroundColor ?? "#000000"};`);
+    }
+  } else {
+    const backgroundImage = normalizeThemeId(theme.backgroundImage);
+
+    if (backgroundImage) {
+      declarations.push(`background-image: url("${escapeCssUrl(backgroundImage)}");`);
+      declarations.push("background-position: center;");
+      declarations.push("background-repeat: no-repeat;");
+      declarations.push("background-size: cover;");
+    } else {
+      declarations.push(`background-color: ${theme.backgroundColor ?? "#000000"};`);
+    }
+  }
+
+  return declarations.join("\n");
+};
+
 export interface Slide {
   id: string;
   pluginType: string;
@@ -45,7 +192,7 @@ export interface PluginEditorInfo {
 }
 
 export interface ThemeEngine {
-  resolveTheme(themeId?: string): Promise<ThemeDefinition>;
+  resolveTheme(input?: string | ThemeResolutionInput): Promise<ThemeDefinition>;
 }
 
 export interface PluginContext {
