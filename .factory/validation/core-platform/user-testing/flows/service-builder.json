@@ -1,0 +1,89 @@
+{
+  "groupId": "service-builder",
+  "milestone": "core-platform",
+  "assertions": [
+    {
+      "id": "VAL-CP-003",
+      "status": "blocked",
+      "reason": "Could not reach a state with service items in the builder because Create Service in the UI consistently showed an error and no current service was set; reorder controls could not be exercised.",
+      "evidence": [
+        "screenshot: /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g2-svc-create-attempt-empty-state.png",
+        "screenshot: /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g2-add-item-without-service-error.png",
+        "ui observation: after clicking Create Service, banner shows 'Could not create a service. Please try again.' and service stays 'No service created yet.'"
+      ]
+    },
+    {
+      "id": "VAL-SVC-001",
+      "status": "fail",
+      "reason": "Creating a new service from the control panel failed from the user surface: clicking Create Service produced an error and never switched Current Service from 'No service created yet'.",
+      "evidence": [
+        "screenshot: /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g2-svc-create-attempt-empty-state.png",
+        "network: POST /api/services observed as 201 from browser context, but UI still showed create failure",
+        "console-errors: none"
+      ]
+    },
+    {
+      "id": "VAL-SVC-002",
+      "status": "blocked",
+      "reason": "Add-to-service flow was blocked by the create-service failure; attempting to add a namespaced item displayed 'Create a service first to add items.' and no item appeared in the service builder.",
+      "evidence": [
+        "screenshot: /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g2-add-item-without-service-error.png",
+        "ui observation: clicking 'Add utv-g2-set-a to service' shows prerequisite message instead of adding item",
+        "console-errors: none"
+      ]
+    },
+    {
+      "id": "VAL-SVC-003",
+      "status": "blocked",
+      "reason": "Remove-item behavior could not be validated because no service items could be created in the service builder due to upstream create-service failure.",
+      "evidence": [
+        "screenshot: /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g2-svc-create-attempt-empty-state.png",
+        "ui observation: service builder remained empty throughout session"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-010",
+      "status": "pass",
+      "reason": "With an empty service state in the control panel, Go Live remained disabled and the display stayed unaffected (idle/no live content).",
+      "evidence": [
+        "screenshot: /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g2-live-guard-control-disabled.png",
+        "screenshot: /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g2-live-guard-display-unaffected.png",
+        "console-errors: none"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 1,
+    "failed": 1,
+    "blocked": 3,
+    "total": 5
+  },
+  "frictions": [
+    {
+      "description": "Create Service repeatedly surfaced a UI error even when POST /api/services returned 201; this prevented normal service-builder flows.",
+      "resolved": false,
+      "resolution": "Retried create flow multiple times and verified endpoint behavior with browser-network and curl diagnostics.",
+      "affectedAssertions": [
+        "VAL-CP-003",
+        "VAL-SVC-001",
+        "VAL-SVC-002",
+        "VAL-SVC-003"
+      ]
+    }
+  ],
+  "blockers": [
+    {
+      "description": "Service creation from the control-panel UI did not establish an active current service, blocking all subsequent service-builder item operations.",
+      "affectedAssertions": [
+        "VAL-CP-003",
+        "VAL-SVC-002",
+        "VAL-SVC-003"
+      ],
+      "quickFixAttempted": "Repeated UI retries and direct API POST checks (201), but UI state remained unchanged."
+    }
+  ],
+  "toolsUsed": [
+    "agent-browser",
+    "curl"
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "groupId": "rerun-themes-ui",
+  "milestone": "core-platform",
+  "assertions": [
+    {
+      "id": "VAL-THEME-001",
+      "status": "pass",
+      "reason": "Created namespaced solid theme `utv-r2-g2-solid-theme` through the Theme Manager UI with custom font family, size, color, and alignment; theme persisted in the theme list.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-themes-ui/theme-editor-solid-color.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-themes-ui/02-theme-list-with-solid-gradient-image.png",
+        "console-errors:none (agent-browser errors on control panel and display tabs)"
+      ]
+    },
+    {
+      "id": "VAL-THEME-002",
+      "status": "pass",
+      "reason": "Created namespaced image theme `utv-r2-g2-image-theme` in Theme Manager UI and confirmed live display rendered the image background behind slide text.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-themes-ui/theme-editor-image-bg.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-themes-ui/display-with-image-bg-theme.png",
+        "display-style:bgImage url(\"https://picsum.photos/seed/utv-r2-g2-image/1280/720\")",
+        "console-errors:none (agent-browser errors on control panel and display tabs)"
+      ]
+    },
+    {
+      "id": "VAL-THEME-003",
+      "status": "pass",
+      "reason": "Assigned theme per service item in the control-panel service builder (Theme selector for `utv-r2-g2-theme-assignment-set`) and verified display output reflected the selected theme.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-themes-ui/theme-assignment-ui.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-themes-ui/display-with-assigned-theme.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-themes-ui/04-control-theme-set-gradient.png",
+        "console-errors:none (agent-browser errors on control panel and display tabs)"
+      ]
+    },
+    {
+      "id": "VAL-THEME-005",
+      "status": "pass",
+      "reason": "Created namespaced gradient theme `utv-r2-g2-gradient-theme` in Theme Manager UI and confirmed gradient background rendered on display for the assigned service item.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-themes-ui/theme-editor-gradient.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-themes-ui/display-with-gradient-theme.png",
+        "display-style:bgImage linear-gradient(35deg, rgb(15, 23, 42), rgb(56, 189, 248))",
+        "console-errors:none (agent-browser errors on control panel and display tabs)"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 0,
+    "blocked": 0,
+    "total": 4
+  },
+  "frictions": [
+    {
+      "description": "Intermittent agent-browser command read failure (`Resource temporarily unavailable (os error 35)`) required immediate retry of the same UI step.",
+      "resolved": true,
+      "resolution": "Retried the affected command and continued in the same browser session.",
+      "affectedAssertions": [
+        "VAL-THEME-002",
+        "VAL-THEME-003",
+        "VAL-THEME-005"
+      ]
+    }
+  ],
+  "blockers": [],
+  "toolsUsed": [
+    "agent-browser",
+    "curl"
+  ]
+}

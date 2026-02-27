@@ -1,0 +1,96 @@
+{
+  "groupId": "themes",
+  "milestone": "core-platform",
+  "assertions": [
+    {
+      "id": "VAL-THEME-001",
+      "status": "fail",
+      "reason": "Theme creation via the control-panel theme editor could not be validated because no theme editor surface was available in the UI; a solid theme was only creatable through API workaround while control-panel workflow remained blocked.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-control-initial.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-control-after-create-service-click.png",
+        "api-workaround:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-theme-api-setup.json (create_solid_theme status=201)",
+        "console-errors:none (agent-browser errors --json)"
+      ]
+    },
+    {
+      "id": "VAL-THEME-002",
+      "status": "fail",
+      "reason": "Image-theme creation specifically via theme editor was not available from UI; backend image theme creation/rendering worked through API workaround only.",
+      "evidence": [
+        "api-workaround:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-theme-clean-sequence.json (state_after_go_image2 shows theme=utv-g5-image-theme)",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-display-image2-theme-107.png",
+        "display-style:bgImage url(https://picsum.photos/seed/utv-g5-theme-image/1280/720) observed via agent-browser eval",
+        "console-errors:none (agent-browser errors --json)"
+      ]
+    },
+    {
+      "id": "VAL-THEME-003",
+      "status": "blocked",
+      "reason": "Per-item theme assignment through control panel was blocked by service workflow regression ('Could not create a service. Please try again.'); assignment was only possible via API workaround.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-control-after-create-service-click.png",
+        "api-workaround:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-theme-clean-sequence.json (add_item_* with themeId and service_107_final)",
+        "console-errors:none (agent-browser errors --json)"
+      ]
+    },
+    {
+      "id": "VAL-THEME-004",
+      "status": "pass",
+      "reason": "Validated default theme fallback behavior: service item with themeId=null rendered with the default/global theme (utv-g5-default-fallback) on display.",
+      "evidence": [
+        "api-workaround:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-theme-clean-sequence.json (add_item_default2 themeId=null, state_after_go_default2 theme=utv-g5-default-fallback)",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-display-default2-theme-107.png",
+        "display-style:bgColor rgb(127, 29, 29), font \"Courier New\", text 'utv-g5 default2 assertion text'",
+        "console-errors:none (agent-browser errors --json)"
+      ]
+    },
+    {
+      "id": "VAL-THEME-005",
+      "status": "fail",
+      "reason": "Gradient theme creation via theme editor was not testable because no theme editor UI was exposed; gradient rendering worked through API workaround only.",
+      "evidence": [
+        "api-workaround:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-theme-clean-sequence.json (state_after_go_gradient2 theme=utv-g5-gradient-theme)",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-display-gradient2-theme-107.png",
+        "display-style:bgImage linear-gradient(35deg, rgb(15, 23, 42), rgb(37, 99, 235)) observed via agent-browser eval",
+        "console-errors:none (agent-browser errors --json)"
+      ]
+    },
+    {
+      "id": "VAL-CROSS-002",
+      "status": "pass",
+      "reason": "Theme application end-to-end behavior was validated using API workaround due blocked control-panel workflow: created themed assets, assigned theme to service item, went live, and display rendered slide with matching themed output.",
+      "evidence": [
+        "api-workaround:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-theme-clean-sequence.json (create_set_*, add_item_* with themeId, go_image2/go_gradient2 and state_after_* entries)",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-display-image2-theme-107.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-display-gradient2-theme-107.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/themes/utv-g5-control-after-create-service-click.png"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 3,
+    "blocked": 1,
+    "total": 6
+  },
+  "frictions": [],
+  "blockers": [
+    {
+      "description": "Control-panel theme/service workflow blockage: no usable theme editor surface and Create Service in UI returns 'Could not create a service. Please try again.' while backend endpoints respond.",
+      "affectedAssertions": [
+        "VAL-THEME-001",
+        "VAL-THEME-002",
+        "VAL-THEME-003",
+        "VAL-THEME-005",
+        "VAL-CROSS-002"
+      ],
+      "workaroundApplied": "Used API-only workaround under namespace utv-g5 to validate backend/display theme behavior where possible."
+    }
+  ],
+  "toolsUsed": [
+    "agent-browser",
+    "curl",
+    "python3"
+  ]
+}

@@ -1,0 +1,235 @@
+{
+  "groupId": "live-display-custom",
+  "milestone": "core-platform",
+  "assertions": [
+    {
+      "id": "VAL-CSLIDE-004",
+      "status": "pass",
+      "reason": "Custom slide sets (utv-g4-live-set-a/b) were created in control panel, added to a namespaced service via API workaround, and successfully navigated live (next/prev) on display.",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-disp1-live-itemA-slide1.png",
+        "screenshot:/tmp/utv-g4-disp1-itemA-slide2.png",
+        "screenshot:/tmp/utv-g4-disp1-final-itemB-slide1.png",
+        "api-sequence:/tmp/utv-g4-live-sequence.json"
+      ]
+    },
+    {
+      "id": "VAL-CSLIDE-005",
+      "status": "pass",
+      "reason": "Custom slide text rendered with assigned themes (solid theme on set-a and image background theme on set-b).",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-disp1-live-itemA-slide1.png",
+        "screenshot:/tmp/utv-g4-disp1-itemB-slide1-preloadcheck.png",
+        "api-live-state:serviceId=103 includes themed HTML/themeCss for items 10 and 11"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-001",
+      "status": "blocked",
+      "reason": "Control panel Go Live path is blocked: service toolbar shows 'Could not create a service. Please try again.' and Go Live stays disabled even when POST /api/services returns 201.",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-cp-after-live-itemA.png",
+        "ui-fetch-log:POST /api/services -> 201 (from browser eval), UI still reports create failure",
+        "snapshot:service builder remained empty with disabled live controls"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-002",
+      "status": "pass",
+      "reason": "Next advanced from slide 1 to slide 2 within current custom-slide item.",
+      "evidence": [
+        "api-sequence:/tmp/utv-g4-live-sequence.json (next-to-itemA-slide2)",
+        "screenshot:/tmp/utv-g4-disp1-live-itemA-slide1.png",
+        "screenshot:/tmp/utv-g4-disp1-itemA-slide2.png"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-003",
+      "status": "pass",
+      "reason": "Previous returned from slide 2 to slide 1 within current custom-slide item.",
+      "evidence": [
+        "api-sequence:/tmp/utv-g4-live-sequence.json (prev-back-itemA-slide1)",
+        "screenshot:/tmp/utv-g4-disp1-itemA-slide2.png",
+        "screenshot:/tmp/utv-g4-disp1-live-itemA-slide1.png"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-004",
+      "status": "pass",
+      "reason": "Blank toggled display to black and unblank restored current slide.",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-disp1-blank-on.png",
+        "screenshot:/tmp/utv-g4-disp1-blank-off-restored.png",
+        "api-sequence:/tmp/utv-g4-live-sequence.json (blank-on, blank-off)"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-005",
+      "status": "pass",
+      "reason": "At last slide of item A, Next moved to first slide of item B.",
+      "evidence": [
+        "api-sequence:/tmp/utv-g4-live-sequence.json (next-itemA-slide2-again -> next-to-itemB-slide1)",
+        "screenshot:/tmp/utv-g4-disp1-itemA-slide2.png",
+        "screenshot:/tmp/utv-g4-disp1-final-itemB-slide1.png"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-006",
+      "status": "pass",
+      "reason": "Control-panel preview text matched current live slide content shown on display.",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-cp-final-preview.png",
+        "screenshot:/tmp/utv-g4-disp1-final-itemB-slide1.png"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-008",
+      "status": "pass",
+      "reason": "Previous at first slide of first item was a no-op with stable indices/state.",
+      "evidence": [
+        "api-sequence:/tmp/utv-g4-live-sequence.json (prev-boundary-at-start remains itemId=10, slideIndex=0)",
+        "console-errors:none during boundary test"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-009",
+      "status": "pass",
+      "reason": "Next at last slide of last item was a no-op with stable state.",
+      "evidence": [
+        "api-sequence:/tmp/utv-g4-live-sequence.json (next-boundary-at-end remains itemId=11, slideIndex=1)",
+        "console-errors:none during boundary test"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-011",
+      "status": "blocked",
+      "reason": "Cannot validate click-to-jump from service builder because control panel does not retain/populate current service items (service creation UI regression).",
+      "evidence": [
+        "snapshot:service builder empty while live preview updates",
+        "screenshot:/tmp/utv-g4-cp-final-preview.png"
+      ]
+    },
+    {
+      "id": "VAL-DISP-001",
+      "status": "pass",
+      "reason": "Display tabs connected over WebSocket and reported connected state.",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-disp-idle-connected.png",
+        "console:[display] websocket connected ..."
+      ]
+    },
+    {
+      "id": "VAL-DISP-002",
+      "status": "pass",
+      "reason": "Display rendered live slide text with applied theme styles.",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-disp1-live-itemA-slide1.png",
+        "screenshot:/tmp/utv-g4-disp1-final-itemB-slide1.png"
+      ]
+    },
+    {
+      "id": "VAL-DISP-003",
+      "status": "pass",
+      "reason": "Two display windows stayed in sync before and after Next navigation.",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-disp1-sync-before-next-itemB-slide1.png",
+        "screenshot:/tmp/utv-g4-disp2-sync-before-next-itemB-slide1.png",
+        "screenshot:/tmp/utv-g4-disp1-sync-after-next-itemB-slide2.png",
+        "screenshot:/tmp/utv-g4-disp2-sync-after-next-itemB-slide2.png"
+      ]
+    },
+    {
+      "id": "VAL-DISP-004",
+      "status": "pass",
+      "reason": "After display reload/disconnect, client reconnected and resumed current live slide.",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-disp2-reconnect-hydrated.png",
+        "console:[display] websocket connected {reconnected:false} after reload",
+        "console-errors:none"
+      ]
+    },
+    {
+      "id": "VAL-DISP-005",
+      "status": "pass",
+      "reason": "Best available preload evidence captured: when transitioning toward item B (image-themed), display made background asset fetch/image requests and transition rendered without visible loading placeholder.",
+      "evidence": [
+        "network:GET https://picsum.photos/seed/utv-g4-preload/1280/720 (fetch+image) and redirected fastly image requests observed in display tab",
+        "screenshot:/tmp/utv-g4-disp1-itemB-slide1-preloadcheck.png"
+      ]
+    },
+    {
+      "id": "VAL-DISP-006",
+      "status": "pass",
+      "reason": "With nothing live, display showed deterministic idle/ready state.",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-disp1-idle.png",
+        "screenshot:/tmp/utv-g4-disp2-idle.png",
+        "console-errors:none"
+      ]
+    },
+    {
+      "id": "VAL-DISP-007",
+      "status": "pass",
+      "reason": "A late-joining display opened mid-service hydrated immediately to current slide.",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-disp1-sync-after-next-itemB-slide2.png",
+        "screenshot:/tmp/utv-g4-disp3-late-joiner-itemB-slide2.png",
+        "api-live-state before join: itemId=11, slideIndex=1"
+      ]
+    },
+    {
+      "id": "VAL-CROSS-001",
+      "status": "blocked",
+      "reason": "UI end-to-end path is blocked by service creation/addition regression in control panel; full pipeline could only be completed via API workaround, not complete control-panel flow.",
+      "evidence": [
+        "screenshot:/tmp/utv-g4-cp-state-before-live.png",
+        "screenshot:/tmp/utv-g4-cp-final-preview.png",
+        "api-sequence:/tmp/utv-g4-live-sequence.json"
+      ]
+    },
+    {
+      "id": "VAL-CROSS-008",
+      "status": "fail",
+      "reason": "New content propagated to library without reload, but control-panel Add to Service path did not produce a usable current service and therefore could not complete preview/go-live flow without API workaround.",
+      "evidence": [
+        "snapshot:utv-g4-live-set-a/b visible in library immediately after create",
+        "snapshot:service panel shows 'Could not create a service. Please try again.' and empty builder",
+        "ui-message: 'Create a service first to add items.' after Add to Service attempts"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 16,
+    "failed": 1,
+    "blocked": 3,
+    "total": 20
+  },
+  "frictions": [
+    {
+      "description": "Transient agent-browser interaction error ('Resource temporarily unavailable (os error 35)') occurred once during editor input.",
+      "resolved": true,
+      "resolution": "Retried snapshot/fill sequence; subsequent interaction succeeded.",
+      "affectedAssertions": [
+        "VAL-CSLIDE-004",
+        "VAL-CSLIDE-005"
+      ]
+    }
+  ],
+  "blockers": [
+    {
+      "description": "Control-panel service workflow regression: Create Service UI reports failure and service builder remains empty/disabled, despite successful backend service creation responses.",
+      "affectedAssertions": [
+        "VAL-LIVE-001",
+        "VAL-LIVE-011",
+        "VAL-CROSS-001",
+        "VAL-CROSS-008"
+      ],
+      "quickFixAttempted": "Performed non-destructive remediation (new browser session, clear cookies/localStorage, reload, retry). Issue persisted."
+    }
+  ],
+  "toolsUsed": [
+    "agent-browser",
+    "curl",
+    "python3"
+  ]
+}

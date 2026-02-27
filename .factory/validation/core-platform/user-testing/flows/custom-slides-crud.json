@@ -1,0 +1,104 @@
+{
+  "groupId": "custom-slides-crud",
+  "milestone": "core-platform",
+  "toolsUsed": [
+    "agent-browser",
+    "curl"
+  ],
+  "assertions": [
+    {
+      "id": "VAL-CSLIDE-001",
+      "title": "Create custom slide set",
+      "status": "pass",
+      "steps": [
+        {
+          "action": "Open Custom Slides tab and start Create flow",
+          "expected": "Custom slide editor opens with title and slide inputs",
+          "observed": "Editor opened with title field, slide text fields, and Create Slide Set button"
+        },
+        {
+          "action": "Enter title 'utv-g3-crud-set-a' and create multiple slides with namespaced text",
+          "expected": "Form accepts title + at least two slide texts",
+          "observed": "Entered title and two slide texts ('utv-g3 slide one', 'utv-g3 slide two')"
+        },
+        {
+          "action": "Save via Create Slide Set",
+          "expected": "New set appears in library",
+          "observed": "Library showed 'utv-g3-crud-set-a' with Add/Edit/Delete actions"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          "/tmp/utv-g3-VAL-CSLIDE-001-editor-creating.png"
+        ],
+        "consoleErrors": "none (agent-browser errors --json returned [])",
+        "network": "not required by contract for this assertion"
+      },
+      "issues": null
+    },
+    {
+      "id": "VAL-CSLIDE-002",
+      "title": "Edit custom slides",
+      "status": "pass",
+      "steps": [
+        {
+          "action": "Open editor for 'utv-g3-crud-set-a'",
+          "expected": "Existing set loads into editor",
+          "observed": "Existing title/slides loaded and Save Changes was available"
+        },
+        {
+          "action": "Modify title/text, add a new slide, remove one slide, then save",
+          "expected": "Edits persist after save",
+          "observed": "Saved as 'utv-g3-crud-set-a-updated' with updated slide content and changed slide composition"
+        },
+        {
+          "action": "Re-open edited set and verify persisted values",
+          "expected": "Editor reflects saved updates",
+          "observed": "Re-opened set showed title 'utv-g3-crud-set-a-updated', slide text 'utv-g3 slide one updated', and second slide 'utv-g3 slide three new'"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          "/tmp/utv-g3-VAL-CSLIDE-002-editing.png"
+        ],
+        "consoleErrors": "none (agent-browser errors --json returned [])",
+        "network": "not required by contract for this assertion"
+      },
+      "issues": null
+    },
+    {
+      "id": "VAL-CSLIDE-003",
+      "title": "Delete custom slides",
+      "status": "fail",
+      "steps": [
+        {
+          "action": "Capture library state before deletion",
+          "expected": "Target set is visible before delete",
+          "observed": "'utv-g3-crud-set-a-updated' visible in Custom Slides library"
+        },
+        {
+          "action": "Click Delete for 'utv-g3-crud-set-a-updated' (with additional retry and dialog accept attempt)",
+          "expected": "Set is removed from library",
+          "observed": "Delete click produced no visible confirmation and item remained listed"
+        },
+        {
+          "action": "Reload page and re-check library",
+          "expected": "Deleted set should not appear",
+          "observed": "Set still present after reload"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          "/tmp/utv-g3-VAL-CSLIDE-003-library-before-delete.png",
+          "/tmp/utv-g3-VAL-CSLIDE-003-library-after-delete-attempt.png"
+        ],
+        "consoleErrors": "none (agent-browser errors --json returned [])",
+        "network": "not required by contract for this assertion"
+      },
+      "issues": "Delete action for namespaced custom slide set did not remove the item from library."
+    }
+  ],
+  "summary": "Validated 3 assigned custom-slide CRUD assertions in non-live mode: 2 passed (create, edit) and 1 failed (delete had no effect).",
+  "frictions": [],
+  "blockers": []
+}

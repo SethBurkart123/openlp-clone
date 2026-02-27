@@ -1,0 +1,189 @@
+{
+  "milestone": "core-platform",
+  "round": 1,
+  "status": "fail",
+  "assertionsSummary": {
+    "total": 41,
+    "passed": 27,
+    "failed": 6,
+    "blocked": 8
+  },
+  "passedAssertions": [
+    "VAL-CP-001",
+    "VAL-CP-002",
+    "VAL-CROSS-002",
+    "VAL-CSLIDE-001",
+    "VAL-CSLIDE-002",
+    "VAL-CSLIDE-004",
+    "VAL-CSLIDE-005",
+    "VAL-DISP-001",
+    "VAL-DISP-002",
+    "VAL-DISP-003",
+    "VAL-DISP-004",
+    "VAL-DISP-005",
+    "VAL-DISP-006",
+    "VAL-DISP-007",
+    "VAL-LIVE-002",
+    "VAL-LIVE-003",
+    "VAL-LIVE-004",
+    "VAL-LIVE-005",
+    "VAL-LIVE-006",
+    "VAL-LIVE-008",
+    "VAL-LIVE-009",
+    "VAL-LIVE-010",
+    "VAL-PLUG-001",
+    "VAL-PLUG-002",
+    "VAL-PLUG-003",
+    "VAL-PLUG-004",
+    "VAL-THEME-004"
+  ],
+  "failedAssertions": [
+    {
+      "id": "VAL-CROSS-008",
+      "reason": "New content propagated to library without reload, but control-panel Add to Service path did not produce a usable current service and therefore could not complete preview/go-live flow without API workaround."
+    },
+    {
+      "id": "VAL-CSLIDE-003",
+      "reason": "Delete action for namespaced custom slide set did not remove the item from library."
+    },
+    {
+      "id": "VAL-SVC-001",
+      "reason": "Creating a new service from the control panel failed from the user surface: clicking Create Service produced an error and never switched Current Service from 'No service created yet'."
+    },
+    {
+      "id": "VAL-THEME-001",
+      "reason": "Theme creation via the control-panel theme editor could not be validated because no theme editor surface was available in the UI; a solid theme was only creatable through API workaround while control-panel workflow remained blocked."
+    },
+    {
+      "id": "VAL-THEME-002",
+      "reason": "Image-theme creation specifically via theme editor was not available from UI; backend image theme creation/rendering worked through API workaround only."
+    },
+    {
+      "id": "VAL-THEME-005",
+      "reason": "Gradient theme creation via theme editor was not testable because no theme editor UI was exposed; gradient rendering worked through API workaround only."
+    }
+  ],
+  "blockedAssertions": [
+    {
+      "id": "VAL-CP-003",
+      "blockedBy": "Could not reach a state with service items in the builder because Create Service in the UI consistently showed an error and no current service was set; reorder controls could not be exercised."
+    },
+    {
+      "id": "VAL-CROSS-001",
+      "blockedBy": "UI end-to-end path is blocked by service creation/addition regression in control panel; full pipeline could only be completed via API workaround, not complete control-panel flow."
+    },
+    {
+      "id": "VAL-CROSS-007",
+      "blockedBy": "Could not fully validate strict first-run precondition (fresh app with no content/services/themes) because shared environment already contains existing slide sets/themes; destructive reset was not allowed. Partial checks passed (control panel loads, display idle, live controls disabled, create-content editor opens)."
+    },
+    {
+      "id": "VAL-LIVE-001",
+      "blockedBy": "Control panel Go Live path is blocked: service toolbar shows 'Could not create a service. Please try again.' and Go Live stays disabled even when POST /api/services returns 201."
+    },
+    {
+      "id": "VAL-LIVE-011",
+      "blockedBy": "Cannot validate click-to-jump from service builder because control panel does not retain/populate current service items (service creation UI regression)."
+    },
+    {
+      "id": "VAL-SVC-002",
+      "blockedBy": "Add-to-service flow was blocked by the create-service failure; attempting to add a namespaced item displayed 'Create a service first to add items.' and no item appeared in the service builder."
+    },
+    {
+      "id": "VAL-SVC-003",
+      "blockedBy": "Remove-item behavior could not be validated because no service items could be created in the service builder due to upstream create-service failure."
+    },
+    {
+      "id": "VAL-THEME-003",
+      "blockedBy": "Per-item theme assignment through control panel was blocked by service workflow regression ('Could not create a service. Please try again.'); assignment was only possible via API workaround."
+    }
+  ],
+  "flowReports": [
+    "custom-slides-crud.json",
+    "foundation-shell-plugin.json",
+    "live-display-custom.json",
+    "service-builder.json",
+    "themes.json"
+  ],
+  "toolsUsed": [
+    "agent-browser",
+    "bun test",
+    "curl",
+    "python3"
+  ],
+  "frictions": [
+    {
+      "description": "GET /api/services returned 404 while POST /api/services succeeded; in UI, clicking Create Service displayed 'Could not create a service. Please try again.' during this run.",
+      "resolved": false,
+      "affectedAssertions": [
+        "VAL-CROSS-007"
+      ]
+    },
+    {
+      "description": "Transient agent-browser interaction error ('Resource temporarily unavailable (os error 35)') occurred once during editor input.",
+      "resolved": true,
+      "resolution": "Retried snapshot/fill sequence; subsequent interaction succeeded.",
+      "affectedAssertions": [
+        "VAL-CSLIDE-004",
+        "VAL-CSLIDE-005"
+      ]
+    },
+    {
+      "description": "Create Service repeatedly surfaced a UI error even when POST /api/services returned 201; this prevented normal service-builder flows.",
+      "resolved": false,
+      "resolution": "Retried create flow multiple times and verified endpoint behavior with browser-network and curl diagnostics.",
+      "affectedAssertions": [
+        "VAL-CP-003",
+        "VAL-SVC-001",
+        "VAL-SVC-002",
+        "VAL-SVC-003"
+      ]
+    }
+  ],
+  "dedupedBlockers": [
+    {
+      "description": "Shared environment data was not in strict first-run empty state (pre-existing slide sets/themes), so first-run-only safety assertion could only be partially validated without destructive reset.",
+      "affectedAssertions": [
+        "VAL-CROSS-007"
+      ],
+      "quickFixAttempted": "Performed non-destructive partial checks only (control panel loads, display idle, live guard disabled, create-content editor opens)."
+    },
+    {
+      "description": "Control-panel service workflow regression: Create Service reports failure and does not establish active service/builder state despite successful backend POST responses, blocking reorder/add/remove/live-jump UI flows.",
+      "affectedAssertions": [
+        "VAL-CP-003",
+        "VAL-SVC-001",
+        "VAL-SVC-002",
+        "VAL-SVC-003",
+        "VAL-LIVE-001",
+        "VAL-LIVE-011",
+        "VAL-CROSS-001",
+        "VAL-CROSS-008"
+      ],
+      "quickFixAttempted": "Retried with fresh browser sessions and cleared cookies/localStorage; issue persisted. API workaround used only for isolated downstream validation."
+    },
+    {
+      "description": "Theme editor/assignment user surface unavailable in this run, so theme creation/assignment UI assertions could not be completed through pure control-panel flow.",
+      "affectedAssertions": [
+        "VAL-THEME-001",
+        "VAL-THEME-002",
+        "VAL-THEME-003",
+        "VAL-THEME-005"
+      ],
+      "workaroundApplied": "Validated backend/display behavior with namespaced API setup while marking UI-surface assertions fail/blocked per contract."
+    }
+  ],
+  "appliedUpdates": [
+    {
+      "target": "user-testing.md",
+      "description": "Added Flow Validator Guidance sections for web-ui and api surfaces (isolation, namespace, evidence capture, and constraints).",
+      "source": "setup"
+    },
+    {
+      "target": "user-testing.md",
+      "description": "Added known-quirk note for control-panel service creation regression to guide future validators and reduce duplicate triage.",
+      "source": "flow-report"
+    }
+  ],
+  "previousRound": null,
+  "generatedAt": "2026-02-27T08:37:35.163602+00:00"
+}

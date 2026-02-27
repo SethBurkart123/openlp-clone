@@ -1,0 +1,101 @@
+{
+  "groupId": "foundation-shell-plugin",
+  "milestone": "core-platform",
+  "assertions": [
+    {
+      "id": "VAL-PLUG-001",
+      "status": "pass",
+      "reason": "Plugin registration and initialize(context) contract validated via targeted plugin manager test; no UI console/runtime errors observed during related control-panel checks.",
+      "evidence": [
+        "terminal: bun test packages/server/test/plugin-manager.test.ts -t \"registers a plugin and passes a valid PluginContext to initialize\" => 1 pass, 0 fail",
+        "console-errors: agent-browser errors on http://localhost:4101 => none"
+      ]
+    },
+    {
+      "id": "VAL-PLUG-002",
+      "status": "pass",
+      "reason": "Slide type registration and renderer availability were verified through plugin manager registration tests plus live integration rendering test.",
+      "evidence": [
+        "terminal: bun test packages/server/test/plugin-manager.test.ts -t \"tracks slide type, slide resolver, and editor registrations\" => 1 pass, 0 fail",
+        "terminal: bun test packages/server/test/custom-slides-live-integration.test.ts => 1 pass, 0 fail (includes rendered HTML assertion)"
+      ]
+    },
+    {
+      "id": "VAL-PLUG-003",
+      "status": "pass",
+      "reason": "Custom Slides plugin editor is visible from the control panel library panel when plugin is active.",
+      "evidence": [
+        "screenshot: /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g1-plugin-editor-open-verified.png",
+        "console-errors: agent-browser errors after opening editor => none"
+      ]
+    },
+    {
+      "id": "VAL-PLUG-004",
+      "status": "pass",
+      "reason": "Plugin lifecycle destroy/unload behavior validated via targeted lifecycle test covering cleanup of registered resources.",
+      "evidence": [
+        "terminal: bun test packages/server/test/plugin-manager.test.ts -t \"calls destroy on unload and cleans up plugin resources\" => 1 pass, 0 fail"
+      ]
+    },
+    {
+      "id": "VAL-CP-001",
+      "status": "pass",
+      "reason": "Control panel loads successfully at / with expected shell regions (library panel, service builder, preview pane, live controls).",
+      "evidence": [
+        "screenshot: /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g1-control-panel-layout.png",
+        "console-errors: agent-browser errors on http://localhost:4101 => none"
+      ]
+    },
+    {
+      "id": "VAL-CP-002",
+      "status": "pass",
+      "reason": "Library panel shows active plugin tabs/sections and supports browsing plugin content.",
+      "evidence": [
+        "screenshot: /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g1-library-panel-plugins.png",
+        "screenshots: /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g1-library-panel-songs-tab.png, /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g1-library-panel-images-tab.png, /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g1-library-panel-media-tab.png",
+        "console-errors: agent-browser errors while switching plugin tabs => none"
+      ]
+    },
+    {
+      "id": "VAL-CROSS-007",
+      "status": "blocked",
+      "reason": "Could not fully validate strict first-run precondition (fresh app with no content/services/themes) because shared environment already contains existing slide sets/themes; destructive reset was not allowed. Partial checks passed (control panel loads, display idle, live controls disabled, create-content editor opens).",
+      "evidence": [
+        "screenshot (control panel): /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g1-control-panel-layout.png",
+        "screenshot (display idle): /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g1-display-idle.png",
+        "screenshot (content creation start): /Users/sethburkart/Documents/Coding/openlp-clone/data/utv-g1-plugin-editor-open-verified.png",
+        "api observation: GET http://localhost:4100/api/plugins/custom-slides returned existing non-namespace content",
+        "console-errors: agent-browser errors on control panel + display => none"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "blocked": 1,
+    "total": 7
+  },
+  "frictions": [
+    {
+      "description": "GET /api/services returned 404 while POST /api/services succeeded; in UI, clicking Create Service displayed 'Could not create a service. Please try again.' during this run.",
+      "resolved": false,
+      "affectedAssertions": [
+        "VAL-CROSS-007"
+      ]
+    }
+  ],
+  "blockers": [
+    {
+      "description": "Shared persistent dataset was not in a fresh first-run state (existing themes and custom slide sets present), and reset was out-of-scope for non-disruptive parallel validation.",
+      "affectedAssertions": [
+        "VAL-CROSS-007"
+      ],
+      "quickFixAttempted": "Performed non-destructive partial validation only (empty service live-controls disabled, display idle, create-content dialog opens)."
+    }
+  ],
+  "toolsUsed": [
+    "agent-browser",
+    "bun test",
+    "curl"
+  ]
+}

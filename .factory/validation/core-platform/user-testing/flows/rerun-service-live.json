@@ -1,0 +1,119 @@
+{
+  "groupId": "rerun-service-live",
+  "milestone": "core-platform",
+  "assertions": [
+    {
+      "id": "VAL-SVC-001",
+      "status": "pass",
+      "reason": "Created a new service and verified empty-state instructions are shown in the service builder.",
+      "evidence": [
+        "evidence/rerun-service-live/val-svc-001-new-empty-service.png",
+        "Console errors: none"
+      ]
+    },
+    {
+      "id": "VAL-SVC-002",
+      "status": "pass",
+      "reason": "Added namespaced content items to the current service and confirmed they appeared in builder order.",
+      "evidence": [
+        "evidence/rerun-service-live/val-svc-002-service-with-items.png",
+        "Service items observed: utv-r2-g1-set-a, utv-r2-g3-delete-target",
+        "Console errors: none"
+      ]
+    },
+    {
+      "id": "VAL-SVC-003",
+      "status": "fail",
+      "reason": "Removing a service item via Remove did not result in a visible post-action change in the builder state during rerun.",
+      "evidence": [
+        "evidence/rerun-service-live/val-svc-003-before-remove-current.png",
+        "evidence/rerun-service-live/val-svc-003-after-remove-current.png",
+        "Console errors: none"
+      ]
+    },
+    {
+      "id": "VAL-CP-003",
+      "status": "pass",
+      "reason": "Used service builder reorder control (move up) and verified order changed and persisted in current state.",
+      "evidence": [
+        "evidence/rerun-service-live/val-cp-003-before-reorder.png",
+        "evidence/rerun-service-live/val-cp-003-after-reorder.png",
+        "Before order: utv-r2-g1-set-a, utv-r2-g1-set-b; After order: utv-r2-g1-set-b, utv-r2-g1-set-a",
+        "Console errors: none"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-001",
+      "status": "pass",
+      "reason": "Go Live marked the selected service item as LIVE in control panel and rendered corresponding slide on display.",
+      "evidence": [
+        "evidence/rerun-service-live/val-live-001-control-panel-live-indicator.png",
+        "evidence/rerun-service-live/val-live-001-display-showing-slide.png",
+        "Network: POST /api/live/goto",
+        "Console errors: none"
+      ]
+    },
+    {
+      "id": "VAL-LIVE-011",
+      "status": "pass",
+      "reason": "While live, clicking a different service item immediately switched LIVE indicator and display output to the clicked item.",
+      "evidence": [
+        "evidence/rerun-service-live/val-live-011-live-on-item-a-control.png",
+        "evidence/rerun-service-live/val-live-011-clicked-item-b-now-live-control.png",
+        "evidence/rerun-service-live/val-live-011-clicked-item-b-now-live-display.png",
+        "Network: POST /api/live/goto",
+        "Console errors: none"
+      ]
+    },
+    {
+      "id": "VAL-CROSS-001",
+      "status": "pass",
+      "reason": "Validated end-to-end pipeline across control + display: namespaced custom slide content in service, live output, and navigation updates on display.",
+      "evidence": [
+        "evidence/rerun-service-live/val-cross-001-display-before-live.png",
+        "evidence/rerun-service-live/val-cross-001-display-item-b.png",
+        "evidence/rerun-service-live/val-cross-001-control-after-next.png",
+        "evidence/rerun-service-live/val-cross-001-display-after-next.png",
+        "Network: POST /api/live/goto, POST /api/live/next",
+        "Console errors: none"
+      ]
+    },
+    {
+      "id": "VAL-CROSS-008",
+      "status": "pass",
+      "reason": "Created namespaced content and verified it appeared in library, was added to service, and was sent live without page refresh.",
+      "evidence": [
+        "evidence/rerun-service-live/val-cross-008-content-created.png",
+        "evidence/rerun-service-live/val-cross-008-content-in-library.png",
+        "evidence/rerun-service-live/val-cross-008-content-added-to-service.png",
+        "evidence/rerun-service-live/val-cross-008-control-live-prop-item.png",
+        "evidence/rerun-service-live/val-cross-008-content-live-on-display-after-select.png",
+        "Network: POST /api/plugins/custom-slides, GET /api/plugins/custom-slides, POST /api/services/145/items, POST /api/live/goto",
+        "Console errors: none"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 7,
+    "failed": 1,
+    "blocked": 0,
+    "total": 8
+  },
+  "frictions": [
+    {
+      "description": "Browser session intermittently dropped active tab context to about:blank during validation; required reopening control panel and re-establishing display tab.",
+      "resolved": true,
+      "resolution": "Re-opened http://localhost:4101 in the same required session and continued flow checks without changing infrastructure.",
+      "affectedAssertions": [
+        "VAL-LIVE-001",
+        "VAL-LIVE-011",
+        "VAL-CROSS-001",
+        "VAL-CROSS-008"
+      ]
+    }
+  ],
+  "blockers": [],
+  "toolsUsed": [
+    "agent-browser"
+  ]
+}

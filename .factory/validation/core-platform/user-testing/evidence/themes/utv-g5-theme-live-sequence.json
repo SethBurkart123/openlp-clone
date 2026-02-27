@@ -1,0 +1,656 @@
+[
+  {
+    "step": "go_itemA_solid",
+    "status": 200,
+    "payload": {
+      "state": "live",
+      "isLive": true,
+      "isBlanked": false,
+      "currentServiceId": "104",
+      "currentItemId": "12",
+      "currentItemIndex": 0,
+      "currentSlideIndex": 0,
+      "slide": {
+        "id": "32",
+        "serviceId": "104",
+        "serviceItemId": "12",
+        "itemIndex": 0,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A1 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A1 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Inter; font-size: 58px; color: #f8fafc; text-align: center; background-color: #102a43;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+        },
+        "themeId": "9",
+        "theme": {
+          "id": "9",
+          "name": "utv-g5-solid-theme",
+          "backgroundType": "solid",
+          "fontFamily": "Inter",
+          "fontSize": 58,
+          "fontColor": "#f8fafc",
+          "textAlign": "center",
+          "isDefault": false,
+          "backgroundColor": "#102a43"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Inter;\nfont-size: 58px;\ncolor: #f8fafc;\ntext-align: center;\nbackground-color: #102a43;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Inter; font-size: 58px; color: #f8fafc; text-align: center; background-color: #102a43;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+      },
+      "nextSlide": {
+        "id": "33",
+        "serviceId": "104",
+        "serviceItemId": "12",
+        "itemIndex": 0,
+        "slideIndex": 1,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A2 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A2 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Inter; font-size: 58px; color: #f8fafc; text-align: center; background-color: #102a43;\"><p class=\"slide-text\">utv-g5 slide A2 themed content</p></div>"
+        },
+        "themeId": "9",
+        "theme": {
+          "id": "9",
+          "name": "utv-g5-solid-theme",
+          "backgroundType": "solid",
+          "fontFamily": "Inter",
+          "fontSize": 58,
+          "fontColor": "#f8fafc",
+          "textAlign": "center",
+          "isDefault": false,
+          "backgroundColor": "#102a43"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Inter;\nfont-size: 58px;\ncolor: #f8fafc;\ntext-align: center;\nbackground-color: #102a43;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Inter; font-size: 58px; color: #f8fafc; text-align: center; background-color: #102a43;\"><p class=\"slide-text\">utv-g5 slide A2 themed content</p></div>"
+      },
+      "updatedAt": "2026-02-27T08:22:31.703Z"
+    }
+  },
+  {
+    "step": "get_state_after_itemA",
+    "status": 200,
+    "payload": {
+      "state": "live",
+      "isLive": true,
+      "isBlanked": false,
+      "currentServiceId": "104",
+      "currentItemId": "12",
+      "currentItemIndex": 0,
+      "currentSlideIndex": 0,
+      "slide": {
+        "id": "32",
+        "serviceId": "104",
+        "serviceItemId": "12",
+        "itemIndex": 0,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A1 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A1 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Inter; font-size: 58px; color: #f8fafc; text-align: center; background-color: #102a43;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+        },
+        "themeId": "9",
+        "theme": {
+          "id": "9",
+          "name": "utv-g5-solid-theme",
+          "backgroundType": "solid",
+          "fontFamily": "Inter",
+          "fontSize": 58,
+          "fontColor": "#f8fafc",
+          "textAlign": "center",
+          "isDefault": false,
+          "backgroundColor": "#102a43"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Inter;\nfont-size: 58px;\ncolor: #f8fafc;\ntext-align: center;\nbackground-color: #102a43;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Inter; font-size: 58px; color: #f8fafc; text-align: center; background-color: #102a43;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+      },
+      "nextSlide": {
+        "id": "33",
+        "serviceId": "104",
+        "serviceItemId": "12",
+        "itemIndex": 0,
+        "slideIndex": 1,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A2 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A2 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Inter; font-size: 58px; color: #f8fafc; text-align: center; background-color: #102a43;\"><p class=\"slide-text\">utv-g5 slide A2 themed content</p></div>"
+        },
+        "themeId": "9",
+        "theme": {
+          "id": "9",
+          "name": "utv-g5-solid-theme",
+          "backgroundType": "solid",
+          "fontFamily": "Inter",
+          "fontSize": 58,
+          "fontColor": "#f8fafc",
+          "textAlign": "center",
+          "isDefault": false,
+          "backgroundColor": "#102a43"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Inter;\nfont-size: 58px;\ncolor: #f8fafc;\ntext-align: center;\nbackground-color: #102a43;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Inter; font-size: 58px; color: #f8fafc; text-align: center; background-color: #102a43;\"><p class=\"slide-text\">utv-g5 slide A2 themed content</p></div>"
+      },
+      "updatedAt": "2026-02-27T08:22:31.703Z"
+    }
+  },
+  {
+    "step": "go_itemB_image",
+    "status": 200,
+    "payload": {
+      "state": "live",
+      "isLive": true,
+      "isBlanked": false,
+      "currentServiceId": "104",
+      "currentItemId": "13",
+      "currentItemIndex": 1,
+      "currentSlideIndex": 0,
+      "slide": {
+        "id": "34",
+        "serviceId": "104",
+        "serviceItemId": "13",
+        "itemIndex": 1,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "13",
+        "title": "utv-g5-theme-set-b",
+        "text": "utv-g5 slide B1 fallback content",
+        "content": {
+          "title": "utv-g5-theme-set-b",
+          "text": "utv-g5 slide B1 fallback content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Georgia; font-size: 54px; color: #ffffff; text-align: left; background-image: url(\"https://picsum.photos/seed/utv-g5-theme-image/1280/720\"); background-position: center; background-repeat: no-repeat; background-size: cover;\"><p class=\"slide-text\">utv-g5 slide B1 fallback content</p></div>"
+        },
+        "themeId": "10",
+        "theme": {
+          "id": "10",
+          "name": "utv-g5-image-theme",
+          "backgroundType": "image",
+          "fontFamily": "Georgia",
+          "fontSize": 54,
+          "fontColor": "#ffffff",
+          "textAlign": "left",
+          "isDefault": false,
+          "backgroundImage": "https://picsum.photos/seed/utv-g5-theme-image/1280/720"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Georgia;\nfont-size: 54px;\ncolor: #ffffff;\ntext-align: left;\nbackground-image: url(\"https://picsum.photos/seed/utv-g5-theme-image/1280/720\");\nbackground-position: center;\nbackground-repeat: no-repeat;\nbackground-size: cover;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Georgia; font-size: 54px; color: #ffffff; text-align: left; background-image: url(\"https://picsum.photos/seed/utv-g5-theme-image/1280/720\"); background-position: center; background-repeat: no-repeat; background-size: cover;\"><p class=\"slide-text\">utv-g5 slide B1 fallback content</p></div>"
+      },
+      "nextSlide": {
+        "id": "32",
+        "serviceId": "104",
+        "serviceItemId": "14",
+        "itemIndex": 2,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A1 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A1 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+        },
+        "themeId": "12",
+        "theme": {
+          "id": "12",
+          "name": "utv-g5-default-fallback",
+          "backgroundType": "solid",
+          "fontFamily": "Courier New",
+          "fontSize": 46,
+          "fontColor": "#ffffff",
+          "textAlign": "center",
+          "isDefault": true,
+          "backgroundColor": "#7f1d1d"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Courier New;\nfont-size: 46px;\ncolor: #ffffff;\ntext-align: center;\nbackground-color: #7f1d1d;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+      },
+      "updatedAt": "2026-02-27T08:22:31.705Z"
+    }
+  },
+  {
+    "step": "get_state_after_itemB_image",
+    "status": 200,
+    "payload": {
+      "state": "live",
+      "isLive": true,
+      "isBlanked": false,
+      "currentServiceId": "104",
+      "currentItemId": "13",
+      "currentItemIndex": 1,
+      "currentSlideIndex": 0,
+      "slide": {
+        "id": "34",
+        "serviceId": "104",
+        "serviceItemId": "13",
+        "itemIndex": 1,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "13",
+        "title": "utv-g5-theme-set-b",
+        "text": "utv-g5 slide B1 fallback content",
+        "content": {
+          "title": "utv-g5-theme-set-b",
+          "text": "utv-g5 slide B1 fallback content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Georgia; font-size: 54px; color: #ffffff; text-align: left; background-image: url(\"https://picsum.photos/seed/utv-g5-theme-image/1280/720\"); background-position: center; background-repeat: no-repeat; background-size: cover;\"><p class=\"slide-text\">utv-g5 slide B1 fallback content</p></div>"
+        },
+        "themeId": "10",
+        "theme": {
+          "id": "10",
+          "name": "utv-g5-image-theme",
+          "backgroundType": "image",
+          "fontFamily": "Georgia",
+          "fontSize": 54,
+          "fontColor": "#ffffff",
+          "textAlign": "left",
+          "isDefault": false,
+          "backgroundImage": "https://picsum.photos/seed/utv-g5-theme-image/1280/720"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Georgia;\nfont-size: 54px;\ncolor: #ffffff;\ntext-align: left;\nbackground-image: url(\"https://picsum.photos/seed/utv-g5-theme-image/1280/720\");\nbackground-position: center;\nbackground-repeat: no-repeat;\nbackground-size: cover;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Georgia; font-size: 54px; color: #ffffff; text-align: left; background-image: url(\"https://picsum.photos/seed/utv-g5-theme-image/1280/720\"); background-position: center; background-repeat: no-repeat; background-size: cover;\"><p class=\"slide-text\">utv-g5 slide B1 fallback content</p></div>"
+      },
+      "nextSlide": {
+        "id": "32",
+        "serviceId": "104",
+        "serviceItemId": "14",
+        "itemIndex": 2,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A1 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A1 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+        },
+        "themeId": "12",
+        "theme": {
+          "id": "12",
+          "name": "utv-g5-default-fallback",
+          "backgroundType": "solid",
+          "fontFamily": "Courier New",
+          "fontSize": 46,
+          "fontColor": "#ffffff",
+          "textAlign": "center",
+          "isDefault": true,
+          "backgroundColor": "#7f1d1d"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Courier New;\nfont-size: 46px;\ncolor: #ffffff;\ntext-align: center;\nbackground-color: #7f1d1d;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+      },
+      "updatedAt": "2026-02-27T08:22:31.705Z"
+    }
+  },
+  {
+    "step": "assign_itemB_gradient",
+    "status": 200,
+    "payload": {
+      "id": "13",
+      "serviceId": "104",
+      "pluginType": "custom-slides",
+      "contentId": "13",
+      "order": 1,
+      "themeId": "11"
+    }
+  },
+  {
+    "step": "go_itemB_gradient",
+    "status": 200,
+    "payload": {
+      "state": "live",
+      "isLive": true,
+      "isBlanked": false,
+      "currentServiceId": "104",
+      "currentItemId": "13",
+      "currentItemIndex": 1,
+      "currentSlideIndex": 0,
+      "slide": {
+        "id": "34",
+        "serviceId": "104",
+        "serviceItemId": "13",
+        "itemIndex": 1,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "13",
+        "title": "utv-g5-theme-set-b",
+        "text": "utv-g5 slide B1 fallback content",
+        "content": {
+          "title": "utv-g5-theme-set-b",
+          "text": "utv-g5 slide B1 fallback content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Arial; font-size: 50px; color: #fef08a; text-align: right; background-image: linear-gradient(35deg, #0f172a, #2563eb);\"><p class=\"slide-text\">utv-g5 slide B1 fallback content</p></div>"
+        },
+        "themeId": "11",
+        "theme": {
+          "id": "11",
+          "name": "utv-g5-gradient-theme",
+          "backgroundType": "gradient",
+          "fontFamily": "Arial",
+          "fontSize": 50,
+          "fontColor": "#fef08a",
+          "textAlign": "right",
+          "isDefault": false,
+          "backgroundGradient": {
+            "type": "linear",
+            "colors": [
+              "#0f172a",
+              "#2563eb"
+            ],
+            "angle": 35
+          }
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Arial;\nfont-size: 50px;\ncolor: #fef08a;\ntext-align: right;\nbackground-image: linear-gradient(35deg, #0f172a, #2563eb);",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Arial; font-size: 50px; color: #fef08a; text-align: right; background-image: linear-gradient(35deg, #0f172a, #2563eb);\"><p class=\"slide-text\">utv-g5 slide B1 fallback content</p></div>"
+      },
+      "nextSlide": {
+        "id": "32",
+        "serviceId": "104",
+        "serviceItemId": "14",
+        "itemIndex": 2,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A1 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A1 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+        },
+        "themeId": "12",
+        "theme": {
+          "id": "12",
+          "name": "utv-g5-default-fallback",
+          "backgroundType": "solid",
+          "fontFamily": "Courier New",
+          "fontSize": 46,
+          "fontColor": "#ffffff",
+          "textAlign": "center",
+          "isDefault": true,
+          "backgroundColor": "#7f1d1d"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Courier New;\nfont-size: 46px;\ncolor: #ffffff;\ntext-align: center;\nbackground-color: #7f1d1d;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+      },
+      "updatedAt": "2026-02-27T08:22:31.708Z"
+    }
+  },
+  {
+    "step": "get_state_after_itemB_gradient",
+    "status": 200,
+    "payload": {
+      "state": "live",
+      "isLive": true,
+      "isBlanked": false,
+      "currentServiceId": "104",
+      "currentItemId": "13",
+      "currentItemIndex": 1,
+      "currentSlideIndex": 0,
+      "slide": {
+        "id": "34",
+        "serviceId": "104",
+        "serviceItemId": "13",
+        "itemIndex": 1,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "13",
+        "title": "utv-g5-theme-set-b",
+        "text": "utv-g5 slide B1 fallback content",
+        "content": {
+          "title": "utv-g5-theme-set-b",
+          "text": "utv-g5 slide B1 fallback content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Arial; font-size: 50px; color: #fef08a; text-align: right; background-image: linear-gradient(35deg, #0f172a, #2563eb);\"><p class=\"slide-text\">utv-g5 slide B1 fallback content</p></div>"
+        },
+        "themeId": "11",
+        "theme": {
+          "id": "11",
+          "name": "utv-g5-gradient-theme",
+          "backgroundType": "gradient",
+          "fontFamily": "Arial",
+          "fontSize": 50,
+          "fontColor": "#fef08a",
+          "textAlign": "right",
+          "isDefault": false,
+          "backgroundGradient": {
+            "type": "linear",
+            "colors": [
+              "#0f172a",
+              "#2563eb"
+            ],
+            "angle": 35
+          }
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Arial;\nfont-size: 50px;\ncolor: #fef08a;\ntext-align: right;\nbackground-image: linear-gradient(35deg, #0f172a, #2563eb);",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Arial; font-size: 50px; color: #fef08a; text-align: right; background-image: linear-gradient(35deg, #0f172a, #2563eb);\"><p class=\"slide-text\">utv-g5 slide B1 fallback content</p></div>"
+      },
+      "nextSlide": {
+        "id": "32",
+        "serviceId": "104",
+        "serviceItemId": "14",
+        "itemIndex": 2,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A1 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A1 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+        },
+        "themeId": "12",
+        "theme": {
+          "id": "12",
+          "name": "utv-g5-default-fallback",
+          "backgroundType": "solid",
+          "fontFamily": "Courier New",
+          "fontSize": 46,
+          "fontColor": "#ffffff",
+          "textAlign": "center",
+          "isDefault": true,
+          "backgroundColor": "#7f1d1d"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Courier New;\nfont-size: 46px;\ncolor: #ffffff;\ntext-align: center;\nbackground-color: #7f1d1d;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+      },
+      "updatedAt": "2026-02-27T08:22:31.708Z"
+    }
+  },
+  {
+    "step": "go_itemC_default_fallback",
+    "status": 200,
+    "payload": {
+      "state": "live",
+      "isLive": true,
+      "isBlanked": false,
+      "currentServiceId": "104",
+      "currentItemId": "14",
+      "currentItemIndex": 2,
+      "currentSlideIndex": 0,
+      "slide": {
+        "id": "32",
+        "serviceId": "104",
+        "serviceItemId": "14",
+        "itemIndex": 2,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A1 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A1 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+        },
+        "themeId": "12",
+        "theme": {
+          "id": "12",
+          "name": "utv-g5-default-fallback",
+          "backgroundType": "solid",
+          "fontFamily": "Courier New",
+          "fontSize": 46,
+          "fontColor": "#ffffff",
+          "textAlign": "center",
+          "isDefault": true,
+          "backgroundColor": "#7f1d1d"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Courier New;\nfont-size: 46px;\ncolor: #ffffff;\ntext-align: center;\nbackground-color: #7f1d1d;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+      },
+      "nextSlide": {
+        "id": "33",
+        "serviceId": "104",
+        "serviceItemId": "14",
+        "itemIndex": 2,
+        "slideIndex": 1,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A2 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A2 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A2 themed content</p></div>"
+        },
+        "themeId": "12",
+        "theme": {
+          "id": "12",
+          "name": "utv-g5-default-fallback",
+          "backgroundType": "solid",
+          "fontFamily": "Courier New",
+          "fontSize": 46,
+          "fontColor": "#ffffff",
+          "textAlign": "center",
+          "isDefault": true,
+          "backgroundColor": "#7f1d1d"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Courier New;\nfont-size: 46px;\ncolor: #ffffff;\ntext-align: center;\nbackground-color: #7f1d1d;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A2 themed content</p></div>"
+      },
+      "updatedAt": "2026-02-27T08:22:31.709Z"
+    }
+  },
+  {
+    "step": "get_state_after_itemC_default",
+    "status": 200,
+    "payload": {
+      "state": "live",
+      "isLive": true,
+      "isBlanked": false,
+      "currentServiceId": "104",
+      "currentItemId": "14",
+      "currentItemIndex": 2,
+      "currentSlideIndex": 0,
+      "slide": {
+        "id": "32",
+        "serviceId": "104",
+        "serviceItemId": "14",
+        "itemIndex": 2,
+        "slideIndex": 0,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A1 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A1 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+        },
+        "themeId": "12",
+        "theme": {
+          "id": "12",
+          "name": "utv-g5-default-fallback",
+          "backgroundType": "solid",
+          "fontFamily": "Courier New",
+          "fontSize": 46,
+          "fontColor": "#ffffff",
+          "textAlign": "center",
+          "isDefault": true,
+          "backgroundColor": "#7f1d1d"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Courier New;\nfont-size: 46px;\ncolor: #ffffff;\ntext-align: center;\nbackground-color: #7f1d1d;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A1 themed content</p></div>"
+      },
+      "nextSlide": {
+        "id": "33",
+        "serviceId": "104",
+        "serviceItemId": "14",
+        "itemIndex": 2,
+        "slideIndex": 1,
+        "pluginType": "custom-slides",
+        "contentId": "12",
+        "title": "utv-g5-theme-set-a",
+        "text": "utv-g5 slide A2 themed content",
+        "content": {
+          "title": "utv-g5-theme-set-a",
+          "text": "utv-g5 slide A2 themed content",
+          "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A2 themed content</p></div>"
+        },
+        "themeId": "12",
+        "theme": {
+          "id": "12",
+          "name": "utv-g5-default-fallback",
+          "backgroundType": "solid",
+          "fontFamily": "Courier New",
+          "fontSize": 46,
+          "fontColor": "#ffffff",
+          "textAlign": "center",
+          "isDefault": true,
+          "backgroundColor": "#7f1d1d"
+        },
+        "themeCss": "width: 100%;\nheight: 100%;\nfont-family: Courier New;\nfont-size: 46px;\ncolor: #ffffff;\ntext-align: center;\nbackground-color: #7f1d1d;",
+        "html": "<div class=\"slide-surface\" style=\"width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: clamp(2rem, 5vw, 6rem); font-family: Courier New; font-size: 46px; color: #ffffff; text-align: center; background-color: #7f1d1d;\"><p class=\"slide-text\">utv-g5 slide A2 themed content</p></div>"
+      },
+      "updatedAt": "2026-02-27T08:22:31.709Z"
+    }
+  },
+  {
+    "step": "list_service_final",
+    "status": 200,
+    "payload": {
+      "id": "104",
+      "name": "utv-g5-theme-service",
+      "createdAt": "2026-02-27T08:21:11.000Z",
+      "updatedAt": "2026-02-27T08:22:31.000Z",
+      "items": [
+        {
+          "id": "12",
+          "serviceId": "104",
+          "pluginType": "custom-slides",
+          "contentId": "12",
+          "order": 0,
+          "themeId": "9"
+        },
+        {
+          "id": "13",
+          "serviceId": "104",
+          "pluginType": "custom-slides",
+          "contentId": "13",
+          "order": 1,
+          "themeId": "11"
+        },
+        {
+          "id": "14",
+          "serviceId": "104",
+          "pluginType": "custom-slides",
+          "contentId": "12",
+          "order": 2,
+          "themeId": null
+        }
+      ]
+    }
+  }
+]

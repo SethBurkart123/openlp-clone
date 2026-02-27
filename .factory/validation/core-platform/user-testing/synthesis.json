@@ -1,0 +1,90 @@
+{
+  "milestone": "core-platform",
+  "round": 2,
+  "status": "fail",
+  "assertionsSummary": {
+    "total": 14,
+    "passed": 11,
+    "failed": 2,
+    "blocked": 1
+  },
+  "passedAssertions": [
+    "VAL-SVC-001",
+    "VAL-SVC-002",
+    "VAL-CP-003",
+    "VAL-LIVE-001",
+    "VAL-LIVE-011",
+    "VAL-CROSS-001",
+    "VAL-CROSS-008",
+    "VAL-THEME-001",
+    "VAL-THEME-002",
+    "VAL-THEME-003",
+    "VAL-THEME-005"
+  ],
+  "failedAssertions": [
+    {
+      "id": "VAL-SVC-003",
+      "reason": "Removing a service item via Remove did not result in a visible post-action change in the builder state during rerun."
+    },
+    {
+      "id": "VAL-CSLIDE-003",
+      "reason": "Created namespaced slide set 'utv-r2-g3-delete-target', clicked Delete from the Custom Slides library, and the item remained visible immediately and after page reload; deletion did not remove the user-visible entry."
+    }
+  ],
+  "blockedAssertions": [
+    {
+      "id": "VAL-CROSS-007",
+      "blockedBy": "True first-run conditions (no content/services/themes) could not be safely established in shared environment without destructive cleanup of non-namespaced data, which is out of bounds. Partial non-destructive checks passed: control panel and display loaded, and live controls were disabled/no-op on current state."
+    }
+  ],
+  "flowReports": [
+    "rerun-service-live.json",
+    "rerun-themes-ui.json",
+    "rerun-custom-and-fresh.json"
+  ],
+  "toolsUsed": [
+    "agent-browser",
+    "curl"
+  ],
+  "frictions": [
+    {
+      "description": "Browser session intermittently dropped active tab context to about:blank during service/live validation.",
+      "resolved": true,
+      "resolution": "Re-opened control panel in same browser session and continued checks.",
+      "affectedAssertions": [
+        "VAL-LIVE-001",
+        "VAL-LIVE-011",
+        "VAL-CROSS-001",
+        "VAL-CROSS-008"
+      ]
+    },
+    {
+      "description": "Intermittent agent-browser command read failure (Resource temporarily unavailable, os error 35) during theme UI checks.",
+      "resolved": true,
+      "resolution": "Retried affected commands and continued in same session.",
+      "affectedAssertions": [
+        "VAL-THEME-002",
+        "VAL-THEME-003",
+        "VAL-THEME-005"
+      ]
+    }
+  ],
+  "dedupedBlockers": [
+    {
+      "description": "Cannot validate strict first-run empty-state contract in shared environment without destructive data wipe.",
+      "affectedAssertions": [
+        "VAL-CROSS-007"
+      ],
+      "quickFixAttempted": "Performed non-destructive partial checks only."
+    }
+  ],
+  "appliedUpdates": [
+    {
+      "target": "user-testing.md",
+      "description": "Added Flow Validator Guidance sections for web-ui and api surfaces to enforce namespace isolation and evidence capture.",
+      "source": "setup"
+    }
+  ],
+  "previousRound": ".factory/validation/core-platform/user-testing/synthesis.round1.json",
+  "generatedAt": "2026-02-27T12:20:23.415955+00:00"
+}

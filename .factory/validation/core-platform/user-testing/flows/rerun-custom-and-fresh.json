@@ -1,0 +1,46 @@
+{
+  "groupId": "rerun-custom-and-fresh",
+  "milestone": "core-platform",
+  "assertions": [
+    {
+      "id": "VAL-CSLIDE-003",
+      "status": "fail",
+      "reason": "Created namespaced slide set 'utv-r2-g3-delete-target', clicked Delete from the Custom Slides library, and the item remained visible immediately and after page reload; deletion did not remove the user-visible entry.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-custom-and-fresh/VAL-CSLIDE-003-library-before-delete.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-custom-and-fresh/VAL-CSLIDE-003-library-after-delete.png",
+        "console:agent-browser errors/console showed no error-level messages during delete attempt"
+      ]
+    },
+    {
+      "id": "VAL-CROSS-007",
+      "status": "blocked",
+      "reason": "True first-run conditions (no content/services/themes) could not be safely established in shared environment without destructive cleanup of non-namespaced data, which is out of bounds. Partial non-destructive checks passed: control panel and display loaded, and live controls were disabled/no-op on current state.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-custom-and-fresh/VAL-CROSS-007-control-panel-state.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-custom-and-fresh/VAL-CROSS-007-display-state.png",
+        "console:display/control panel console showed websocket connected and vite info logs, no error-level messages",
+        "ui-observation:non-empty library (multiple existing items) confirms environment is not fresh"
+      ]
+    }
+  ],
+  "summary": {
+    "passed": 0,
+    "failed": 1,
+    "blocked": 1,
+    "total": 2
+  },
+  "frictions": [],
+  "blockers": [
+    {
+      "description": "Cannot validate full first-run empty-state contract without wiping existing shared data (content/services/themes), which is prohibited by non-destructive isolation constraints.",
+      "affectedAssertions": [
+        "VAL-CROSS-007"
+      ]
+    }
+  ],
+  "toolsUsed": [
+    "agent-browser",
+    "curl"
+  ]
+}

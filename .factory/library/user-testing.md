@@ -38,3 +38,17 @@ Testing surface, tools, URLs, setup steps, isolation notes, and known quirks.
 ## Known Quirks
 - Port 4100 may already be occupied by a healthy server between worker sessions; if start fails with EADDRINUSE, run the server healthcheck first and reuse the running service when healthy.
 - Browser WebSocket clients cannot set custom upgrade headers (for example, `x-client-id`), so reconnect identity must use query params, cookies, or an in-band first message protocol.
+
+## Flow Validator Guidance: web-ui
+- Always use a unique namespace prefix for test data (for example `utv-r2-a`, `utv-r2-b`) and only operate on items with your assigned prefix.
+- Do not delete or edit content that does not use your namespace prefix.
+- Run control panel and display checks in isolated browser sessions.
+- If the flow needs seeded service/theme/content records, create only namespace-scoped fixtures.
+- Capture evidence for each assertion: screenshots, relevant network observations, and browser console errors.
+
+## Flow Validator Guidance: api
+- Use unique namespace prefixes in payload titles/names (for example `utv-r2-api-*`).
+- Never mutate or delete non-namespaced records.
+- Prefer non-destructive checks first; only perform delete operations on records created in the same flow.
+- Record request/response evidence for each assertion outcome.
+- If API behavior contradicts UI behavior, record both and treat user-surface behavior as the source of truth for pass/fail decisions.
