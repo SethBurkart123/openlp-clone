@@ -26,8 +26,9 @@ Control Panel (SvelteKit)
 
 1. Server loads plugins at startup
 2. Each plugin calls `ctx.registerSlideType()` to register its content type + renderer
-3. Each plugin calls `ctx.registerEditor()` to register its editor component info
-4. Control panel queries available plugins via REST API
-5. Library panel renders tabs for each plugin
-6. When content goes live, server sends slide data + renderer info to displays
-7. Display uses the appropriate plugin renderer to render the slide
+3. Each plugin calls `ctx.registerSlideResolver()` to register how service items resolve into live slides (used by `LiveEngine` for navigation/state)
+4. Each plugin calls `ctx.registerEditor()` to register its editor component info
+5. Control panel queries available plugins via REST API
+6. Library panel renders tabs for each plugin
+7. When content goes live, server resolves plugin content into concrete slide payloads, then sends current slide + preload data to displays
+8. Display uses the slide payload and associated renderer/theme data to render output

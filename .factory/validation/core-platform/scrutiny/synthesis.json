@@ -1,7 +1,7 @@
 {
   "milestone": "core-platform",
-  "round": 1,
-  "status": "fail",
+  "round": 2,
+  "status": "pass",
   "validatorsRun": {
     "test": {
       "passed": true,
@@ -20,90 +20,27 @@
     }
   },
   "reviewsSummary": {
-    "total": 9,
-    "passed": 5,
-    "failed": 4,
-    "failedFeatures": [
-      "websocket-sync-engine",
-      "theme-system",
-      "live-engine",
-      "custom-slides-plugin"
-    ]
+    "total": 2,
+    "passed": 2,
+    "failed": 0,
+    "failedFeatures": []
   },
-  "blockingIssues": [
-    {
-      "featureId": "websocket-sync-engine",
-      "severity": "blocking",
-      "description": "Reconnect detection relies on x-client-id/x-connection-type websocket upgrade headers in server app.ts, but browser clients cannot set these headers with new WebSocket(url), so normal browser reconnects never set reconnected=true."
-    },
-    {
-      "featureId": "theme-system",
-      "severity": "blocking",
-      "description": "Theme route ID parsing uses parseInt, so malformed IDs like '1abc' are coerced to 1 and can target unintended records."
-    },
-    {
-      "featureId": "theme-system",
-      "severity": "blocking",
-      "description": "Store-level parseThemeId also uses parseInt coercion, reinforcing malformed-ID acceptance across get/update/delete operations."
-    },
-    {
-      "featureId": "live-engine",
-      "severity": "blocking",
-      "description": "LiveEngine emits synthetic plugin-agnostic slide counts/content for most plugin types instead of resolving actual plugin/service content, so live output can diverge from real item data."
-    },
-    {
-      "featureId": "custom-slides-plugin",
-      "severity": "blocking",
-      "description": "SQLite connections do not enable PRAGMA foreign_keys=ON, so ON DELETE CASCADE is not enforced and deleting custom slide sets leaves orphan custom_slides rows."
-    },
-    {
-      "featureId": "custom-slides-plugin",
-      "severity": "blocking",
-      "description": "custom-slides delete flow depends on FK cascade for child cleanup; with foreign keys disabled this causes data-integrity leaks."
-    }
-  ],
+  "blockingIssues": [],
   "appliedUpdates": [
     {
       "target": "library",
-      "description": "Updated .factory/library/user-testing.md Known Quirks to document port-4100 reuse/EADDRINUSE handling and browser websocket custom-header limitation for reconnect identity design.",
-      "sourceFeature": "display-view-renderer"
+      "description": "Updated .factory/library/architecture.md Plugin Registration Flow to document registerSlideResolver and resolver-driven live slide payload resolution used by LiveEngine.",
+      "sourceFeature": "fix-ws-reconnect-and-live-content"
     }
   ],
   "suggestedGuidanceUpdates": [
     {
       "target": "AGENTS.md",
-      "suggestion": "Update PluginContext documentation to match the implemented contract (registerSlideType/registerEditor/getDB/getThemeEngine) and remove/clarify service-manager access claim.",
-      "evidence": "plugin-system-and-database review found mismatch between mission AGENTS.md and packages/core/src/index.ts PluginContext definition.",
-      "isSystemic": true
-    },
-    {
-      "target": "skills/infra-worker",
-      "suggestion": "Adjust procedure to allow scaffold/bootstrap-first flow before strict failing-test-first for foundational setup features, then require smoke tests immediately after scaffold.",
-      "evidence": "monorepo-scaffold review and handoff skillFeedback showed justified deviation because strict TDD was not practical before baseline files existed.",
-      "isSystemic": true
-    },
-    {
-      "target": "skills/infra-worker",
-      "suggestion": "Align manual verification startup guidance with services.yaml and AGENTS runtime rules (including healthy-service reuse on EADDRINUSE) to avoid conflicting instructions.",
-      "evidence": "display-view-renderer review observed skill command guidance diverged from mission AGENTS port-reuse behavior.",
-      "isSystemic": true
-    },
-    {
-      "target": "AGENTS.md",
-      "suggestion": "Add a hard convention for SQLite usage: enable PRAGMA foreign_keys=ON on every connection and include cascade-integrity assertions in delete-path tests when schemas rely on FK cascades.",
-      "evidence": "custom-slides-plugin review found orphan rows after delete because DB client did not enable foreign keys despite cascade schema definitions.",
+      "suggestion": "Update PluginContext section to include registerSlideResolver as a required contract alongside registerSlideType/registerEditor/getDB/getThemeEngine so worker guidance matches the implemented core API.",
+      "evidence": "Fix review for fix-ws-reconnect-and-live-content observed AGENTS.md plugin-context docs omit registerSlideResolver while code requires it (packages/core/src/index.ts and packages/server/src/plugin-manager.ts).",
       "isSystemic": true
     }
   ],
-  "rejectedObservations": [
-    {
-      "observation": "Live-engine review suggested documenting a richer plugin slide-resolution contract in shared architecture docs.",
-      "reason": "ambiguous"
-    },
-    {
-      "observation": "custom-slides review suggested adding child-row cleanup checks to delete tests in general testing notes.",
-      "reason": "duplicate"
-    }
-  ],
-  "previousRound": null
+  "rejectedObservations": [],
+  "previousRound": ".factory/validation/core-platform/scrutiny/synthesis.round-1.json"
 }

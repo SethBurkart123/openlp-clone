@@ -1,0 +1,15 @@
+{
+  "featureId": "fix-data-integrity",
+  "reviewedAt": "2026-02-27T06:59:29Z",
+  "commitId": "56d4e898290aed5125a7d5fdcf535bdb893df52f",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "The fix fully addresses both prior blocking failures: SQLite foreign-key enforcement is now enabled on connection creation, and theme ID parsing is now strict (no parseInt coercion) across both route and store layers. Regression coverage was added for FK pragma enablement, custom_slides cascade deletion, and malformed theme ID rejection on GET/PUT/DELETE, and no new blocking regressions were evident in the reviewed diff.",
+    "issues": []
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": ".factory/validation/core-platform/scrutiny/reviews/custom-slides-plugin.json; .factory/validation/core-platform/scrutiny/reviews/theme-system.json",
+  "summary": "PASS: The data-integrity fix resolves the prior custom-slides-plugin and theme-system blocking issues without introducing new blocking defects in the reviewed scope."
+}
