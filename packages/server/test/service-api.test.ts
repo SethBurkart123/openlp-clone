@@ -85,6 +85,106 @@ describe("service routes", () => {
     expect(response.status).toBe(400);
   });
 
+  test("GET /api/services lists services newest first", async () => {
+    const app = await createServiceApp();
+
+    const firstCreateResponse = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "First Service" })
+    });
+
+    const secondCreateResponse = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Second Service" })
+    });
+
+    const firstCreated = (await firstCreateResponse.json()) as { id: string };
+    const secondCreated = (await secondCreateResponse.json()) as { id: string };
+
+    const response = await app.request("/api/services");
+
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as {
+      services: Array<{ id: string; name: string }>;
+    };
+
+    expect(body.services).toHaveLength(2);
+    expect(body.services[0]).toMatchObject({ id: secondCreated.id, name: "Second Service" });
+    expect(body.services[1]).toMatchObject({ id: firstCreated.id, name: "First Service" });
+  });
+
+  test("GET /api/services supports limit and rejects invalid limit", async () => {
+    const app = await createServiceApp();
+
+    await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "One" })
+    });
+
+    await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Two" })
+    });
+
+    const limitedResponse = await app.request("/api/services?limit=1");
+
+    expect(limitedResponse.status).toBe(200);
+
+    const limitedBody = (await limitedResponse.json()) as {
+      services: Array<{ id: string; name: string }>;
+    };
+
+    expect(limitedBody.services).toHaveLength(1);
+    expect(limitedBody.services[0]).toMatchObject({ name: "Two" });
+
+    const invalidResponse = await app.request("/api/services?limit=abc");
+    expect(invalidResponse.status).toBe(400);
+  });
+
+  test("GET /api/services/latest returns most recent service", async () => {
+    const app = await createServiceApp();
+
+    const firstCreateResponse = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Early Service" })
+    });
+
+    const secondCreateResponse = await app.request("/api/services", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Latest Service" })
+    });
+
+    const firstCreated = (await firstCreateResponse.json()) as { id: string };
+    const secondCreated = (await secondCreateResponse.json()) as { id: string };
+
+    const response = await app.request("/api/services/latest");
+
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as {
+      id: string;
+      name: string;
+    };
+
+    expect(body).toMatchObject({ id: secondCreated.id, name: "Latest Service" });
+    expect(body.id).not.toBe(firstCreated.id);
+  });
+
+  test("GET /api/services/latest returns 404 when no services exist", async () => {
+    const app = await createServiceApp();
+
+    const response = await app.request("/api/services/latest");
+
+    expect(response.status).toBe(404);
+  });
+
   test("GET /api/services/:id returns service with ordered items", async () => {
     const app = await createServiceApp();
 

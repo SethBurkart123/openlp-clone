@@ -21,17 +21,11 @@ const parseThemeId = (value: unknown): string | null => {
 
   const parsed = parseString(value);
 
-  if (!parsed) {
+  if (!parsed || !/^[1-9]\d*$/.test(parsed)) {
     return null;
   }
 
-  const numeric = Number.parseInt(parsed, 10);
-
-  if (!Number.isInteger(numeric) || numeric <= 0) {
-    return null;
-  }
-
-  return String(numeric);
+  return parsed;
 };
 
 const parseThemeUpdateInput = (value: unknown): { themeId: string | null } | null => {
@@ -131,14 +125,27 @@ const parseReorderInput = (value: unknown): ReorderServiceItemsInput | null => {
 };
 
 const parseIdParam = (value: string): string | null => {
-  const parsed = Number.parseInt(value, 10);
-
-  if (!Number.isInteger(parsed) || parsed <= 0) {
+  if (!/^[1-9]\d*$/.test(value)) {
     return null;
   }
 
-  return String(parsed);
+  return value;
 };
+
+const parsePositiveIntegerQuery = (value: string | undefined): number | null => {
+  if (!value) {
+    return null;
+  }
+
+  if (!/^[1-9]\d*$/.test(value)) {
+    return null;
+  }
+
+  const parsed = Number.parseInt(value, 10);
+
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+};
+
 
 export interface CreateServiceRoutesOptions {
   serviceStore: ServiceStore;
@@ -156,7 +163,33 @@ export const createServiceRoutes = (options: CreateServiceRoutesOptions): Hono =
     }
 
     const created = await options.serviceStore.createService(input);
+    c.header("x-service-id", created.id);
+    c.header("x-service-name", created.name);
+    c.header("x-service-created-at", created.createdAt);
+    c.header("x-service-updated-at", created.updatedAt);
     return c.json(created, 201);
+  });
+
+  app.get("/", async (c) => {
+    const limitQuery = c.req.query("limit");
+    const limit = parsePositiveIntegerQuery(limitQuery);
+
+    if (limitQuery !== undefined && limit === null) {
+      return c.json({ error: "Invalid limit query parameter" }, 400);
+    }
+
+    const services = await options.serviceStore.listServices(limit ?? undefined);
+    return c.json({ services });
+  });
+
+  app.get("/latest", async (c) => {
+    const latest = await options.serviceStore.getLatestService();
+
+    if (!latest) {
+      return c.json({ error: "No services found" }, 404);
+    }
+
+    return c.json(latest);
   });
 
   app.get("/:id", async (c) => {

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { AppDatabase } from "../db/client";
 import { serviceItems, services } from "../db/schema";
 
@@ -38,6 +38,8 @@ export interface ReorderServiceItemsInput {
 
 export interface ServiceStore {
   createService(input: CreateServiceInput): Promise<ServiceSummary>;
+  listServices(limit?: number): Promise<ServiceSummary[]>;
+  getLatestService(): Promise<ServiceSummary | null>;
   getServiceById(serviceId: string): Promise<ServiceWithItems | null>;
   addServiceItem(serviceId: string, input: AddServiceItemInput): Promise<ServiceItemRecord | null>;
   removeServiceItem(serviceId: string, itemId: string): Promise<boolean | null>;
@@ -46,14 +48,15 @@ export interface ServiceStore {
 }
 
 const parseId = (value: string): number | null => {
-  const parsed = Number.parseInt(value, 10);
-
-  if (!Number.isInteger(parsed) || parsed <= 0) {
+  if (!/^[1-9]\d*$/.test(value)) {
     return null;
   }
 
-  return parsed;
+  const parsed = Number.parseInt(value, 10);
+
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 };
+
 
 const toIsoString = (value: number | null): string => {
   if (!value) {
@@ -102,6 +105,28 @@ export class DatabaseServiceStore implements ServiceStore {
     }
 
     return toServiceSummary(created);
+  }
+
+  public async listServices(limit?: number): Promise<ServiceSummary[]> {
+    const numericLimit =
+      typeof limit === "number" && Number.isInteger(limit) && limit > 0 ? limit : null;
+
+    const query = this.db.select().from(services).orderBy(desc(services.createdAt), desc(services.id));
+
+    const rows = numericLimit ? query.limit(numericLimit).all() : query.all();
+
+    return rows.map((row) => toServiceSummary(row));
+  }
+
+  public async getLatestService(): Promise<ServiceSummary | null> {
+    const latest = this.db
+      .select()
+      .from(services)
+      .orderBy(desc(services.createdAt), desc(services.id))
+      .limit(1)
+      .get();
+
+    return latest ? toServiceSummary(latest) : null;
   }
 
   public async getServiceById(serviceId: string): Promise<ServiceWithItems | null> {
@@ -367,6 +392,30 @@ export class InMemoryServiceStore implements ServiceStore {
     this.itemsByService.set(service.id, []);
 
     return { ...service };
+  }
+
+  public async listServices(limit?: number): Promise<ServiceSummary[]> {
+    const numericLimit =
+      typeof limit === "number" && Number.isInteger(limit) && limit > 0 ? limit : null;
+
+    const sorted = [...this.services].sort((left, right) => {
+      const createdDelta = Date.parse(right.createdAt) - Date.parse(left.createdAt);
+
+      if (createdDelta !== 0) {
+        return createdDelta;
+      }
+
+      return Number(right.id) - Number(left.id);
+    });
+
+    const result = numericLimit ? sorted.slice(0, numericLimit) : sorted;
+
+    return result.map((service) => ({ ...service }));
+  }
+
+  public async getLatestService(): Promise<ServiceSummary | null> {
+    const [latest] = await this.listServices(1);
+    return latest ?? null;
   }
 
   public async getServiceById(serviceId: string): Promise<ServiceWithItems | null> {

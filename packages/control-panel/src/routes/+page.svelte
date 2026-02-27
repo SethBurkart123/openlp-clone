@@ -251,11 +251,168 @@
     }
   };
 
-  const readJson = async <T>(response: Response): Promise<T> => {
-    return (await response.json()) as T;
+  const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
+    return typeof value === "object" && value !== null;
   };
 
-  const loadService = async (serviceId: string) => {
+  const readJsonSafely = async (inputResponse: Response): Promise<unknown | null> => {
+    const parseFrom = async (candidate: Response): Promise<unknown | null> => {
+      try {
+        return await candidate.json();
+      } catch {
+        try {
+          const raw = await candidate.text();
+
+          if (raw.trim().length === 0) {
+            return null;
+          }
+
+          return JSON.parse(raw);
+        } catch {
+          return null;
+        }
+      }
+    };
+
+    if (!inputResponse.bodyUsed) {
+      try {
+        const parsedFromClone = await parseFrom(inputResponse.clone());
+
+        if (parsedFromClone !== null) {
+          return parsedFromClone;
+        }
+      } catch {
+        // Fall through and try original response.
+      }
+    }
+
+    return parseFrom(inputResponse);
+  };
+
+  const parseServiceSummary = (value: unknown): ServiceSummary | null => {
+    if (!isObjectRecord(value)) {
+      return null;
+    }
+
+    const rawId = value.id;
+    const id =
+      typeof rawId === "string"
+        ? rawId.trim()
+        : typeof rawId === "number" && Number.isInteger(rawId) && rawId > 0
+          ? String(rawId)
+          : "";
+    const name = typeof value.name === "string" ? value.name.trim() : "";
+    const createdAtRaw = typeof value.createdAt === "string" ? value.createdAt.trim() : "";
+    const updatedAtRaw = typeof value.updatedAt === "string" ? value.updatedAt.trim() : "";
+
+    if (id.length === 0 || name.length === 0) {
+      return null;
+    }
+
+    const nowIso = new Date().toISOString();
+
+    return {
+      id,
+      name,
+      createdAt: createdAtRaw.length > 0 ? createdAtRaw : nowIso,
+      updatedAt: updatedAtRaw.length > 0 ? updatedAtRaw : nowIso
+    };
+  };
+
+  const parseServiceSummaryFromHeaders = (response: Response): ServiceSummary | null => {
+    const id = response.headers.get("x-service-id")?.trim() ?? "";
+    const name = response.headers.get("x-service-name")?.trim() ?? "";
+    const createdAt = response.headers.get("x-service-created-at")?.trim() ?? "";
+    const updatedAt = response.headers.get("x-service-updated-at")?.trim() ?? "";
+
+    if (id.length === 0 || name.length === 0 || createdAt.length === 0 || updatedAt.length === 0) {
+      return null;
+    }
+
+    return {
+      id,
+      name,
+      createdAt,
+      updatedAt
+    };
+  };
+
+  const parseServiceItemRecord = (value: unknown): ServiceItemSummary | null => {
+    if (!isObjectRecord(value)) {
+      return null;
+    }
+
+    const id = typeof value.id === "string" ? value.id.trim() : "";
+    const pluginType = typeof value.pluginType === "string" ? value.pluginType.trim() : "";
+    const contentId = typeof value.contentId === "string" ? value.contentId.trim() : "";
+    const order = typeof value.order === "number" && Number.isInteger(value.order) ? value.order : null;
+    const themeId = typeof value.themeId === "string" ? value.themeId.trim() : value.themeId === null ? null : null;
+
+    if (id.length === 0 || pluginType.length === 0 || contentId.length === 0 || order === null) {
+      return null;
+    }
+
+    return {
+      id,
+      title: "",
+      pluginType,
+      contentId,
+      order,
+      themeId
+    };
+  };
+
+  const parseErrorMessage = async (response: Response, fallback: string): Promise<string> => {
+    const payload = (await readJsonSafely(response)) as { error?: string } | null;
+
+    if (!payload || typeof payload.error !== "string" || payload.error.trim().length === 0) {
+      return fallback;
+    }
+
+    return payload.error.trim();
+  };
+
+  const fetchLatestServiceSummary = async (): Promise<ServiceSummary | null> => {
+    try {
+      const latestResponse = await fetch(`${servicesEndpoint}/latest`, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (latestResponse.ok) {
+        const latestPayload = await readJsonSafely(latestResponse);
+        const latest = parseServiceSummary(latestPayload);
+
+        if (latest) {
+          return latest;
+        }
+      }
+
+      const listResponse = await fetch(`${servicesEndpoint}?limit=1`, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!listResponse.ok) {
+        return null;
+      }
+
+      const listPayload = (await readJsonSafely(listResponse)) as { services?: unknown[] } | null;
+
+      if (!listPayload || !Array.isArray(listPayload.services)) {
+        return null;
+      }
+
+      const [first] = listPayload.services;
+      return parseServiceSummary(first);
+    } catch {
+      return null;
+    }
+  };
+
+  const loadService = async (serviceId: string): Promise<ServiceWithItems> => {
     const response = await fetch(`${servicesEndpoint}/${serviceId}`, {
       headers: {
         accept: "application/json"
@@ -263,30 +420,42 @@
     });
 
     if (!response.ok) {
-      throw new Error(`Failed to load service (${response.status})`);
+      const errorMessage = await parseErrorMessage(response, `Failed to load service (${response.status})`);
+      throw new Error(errorMessage);
     }
 
-    const payload = await readJson<ServiceWithItems>(response);
+    const payload = await readJsonSafely(response);
 
-    currentService = {
-      id: payload.id,
-      name: payload.name,
-      createdAt: payload.createdAt,
-      updatedAt: payload.updatedAt
-    };
+    if (!isObjectRecord(payload)) {
+      throw new Error("Service loaded, but response payload was malformed.");
+    }
 
-    serviceItems = payload.items
+    const summary = parseServiceSummary(payload);
+
+    if (!summary) {
+      throw new Error("Service loaded, but core service metadata was malformed.");
+    }
+
+    const rawItems = Array.isArray(payload.items) ? payload.items : [];
+    const parsedItems = rawItems
+      .map((item) => parseServiceItemRecord(item))
+      .filter((item): item is ServiceItemSummary => item !== null)
       .sort((left, right) => left.order - right.order)
       .map((item) => mapServiceItem(item));
 
+    currentService = summary;
+    serviceItems = parsedItems;
+
     if (serviceItems.length === 0) {
       selectedServiceItemId = null;
-      return;
-    }
-
-    if (!selectedServiceItemId || !serviceItems.some((item) => item.id === selectedServiceItemId)) {
+    } else if (!selectedServiceItemId || !serviceItems.some((item) => item.id === selectedServiceItemId)) {
       selectedServiceItemId = serviceItems[0]?.id ?? null;
     }
+
+    return {
+      ...summary,
+      items: parsedItems
+    };
   };
 
   const createService = async (): Promise<ServiceSummary | null> => {
@@ -298,46 +467,55 @@
 
     try {
       const serviceName = `Service ${new Date().toLocaleDateString()}`;
-      const response = await fetch(servicesEndpoint, {
-        method: "POST",
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json"
-        },
-        body: JSON.stringify({
-          name: serviceName
-        })
-      });
 
-      if (!response.ok) {
-        throw new Error(`Failed to create service (${response.status})`);
-      }
-
-      const created = await readJson<ServiceSummary>(response);
+      let response: Response;
 
       try {
-        await loadService(created.id);
+        response = await fetch(servicesEndpoint, {
+          method: "POST",
+          headers: {
+            accept: "application/json",
+            "content-type": "application/json"
+          },
+          body: JSON.stringify({
+            name: serviceName
+          })
+        });
       } catch {
-        currentService = {
-          id: created.id,
-          name: created.name,
-          createdAt: created.createdAt,
-          updatedAt: created.updatedAt
-        };
-        serviceItems = [];
-        selectedServiceItemId = null;
+        serviceMessage = "Could not reach the server to create a service. Check your connection and try again.";
+        return null;
       }
 
-      serviceMessage = `Created ${created.name}.`;
+      if (!response.ok) {
+        serviceMessage = await parseErrorMessage(response, `Could not create a service (${response.status}).`);
+        return null;
+      }
 
-      return {
-        id: created.id,
-        name: created.name,
-        createdAt: created.createdAt,
-        updatedAt: created.updatedAt
-      };
-    } catch {
-      serviceMessage = "Could not create a service. Please try again.";
+      const createdPayload = await readJsonSafely(response);
+      const created = parseServiceSummary(createdPayload) ?? parseServiceSummaryFromHeaders(response);
+      const resolvedCreated = created ?? (await fetchLatestServiceSummary());
+
+      if (!resolvedCreated) {
+        serviceMessage = "Service was created, but loading it failed. Please refresh and try again.";
+        return null;
+      }
+
+      try {
+        await loadService(resolvedCreated.id);
+        serviceMessage = `Created ${resolvedCreated.name}.`;
+        return resolvedCreated;
+      } catch {
+        currentService = resolvedCreated;
+        serviceItems = [];
+        selectedServiceItemId = null;
+        serviceMessage = `Created ${resolvedCreated.name}, but loading its items failed. Try reloading the service.`;
+        return resolvedCreated;
+      }
+    } catch (error) {
+      serviceMessage =
+        error instanceof Error
+          ? `Could not create a service. ${error.message}`
+          : "Could not create a service. Please try again.";
       return null;
     } finally {
       isCreatingService = false;
@@ -383,7 +561,8 @@
       });
 
       if (!response.ok) {
-        throw new Error(`Failed to add service item (${response.status})`);
+        const errorMessage = await parseErrorMessage(response, `Failed to add service item (${response.status})`);
+        throw new Error(errorMessage);
       }
 
       contentTitleById = {
@@ -394,8 +573,8 @@
 
       await loadService(ensuredService.id);
       serviceMessage = `Added ${input.title} to service.`;
-    } catch {
-      serviceMessage = "Could not add this item to the service.";
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : "Could not add this item to the service.";
     } finally {
       addingContentId = null;
     }
@@ -440,12 +619,13 @@
       });
 
       if (!response.ok) {
-        throw new Error(`Failed to reorder items (${response.status})`);
+        const errorMessage = await parseErrorMessage(response, `Failed to reorder items (${response.status})`);
+        throw new Error(errorMessage);
       }
 
       await loadService(currentService.id);
-    } catch {
-      serviceMessage = "Could not reorder service items.";
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : "Could not reorder service items.";
     }
   };
 
@@ -469,13 +649,14 @@
       });
 
       if (!response.ok) {
-        throw new Error(`Failed to update theme (${response.status})`);
+        const errorMessage = await parseErrorMessage(response, `Failed to update theme (${response.status})`);
+        throw new Error(errorMessage);
       }
 
       await loadService(currentService.id);
       serviceMessage = "Updated theme assignment.";
-    } catch {
-      serviceMessage = "Could not update theme assignment.";
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : "Could not update theme assignment.";
     } finally {
       themeUpdatingItemId = null;
     }
@@ -505,13 +686,14 @@
       });
 
       if (!response.ok) {
-        throw new Error(`Failed to remove service item (${response.status})`);
+        const errorMessage = await parseErrorMessage(response, `Failed to remove service item (${response.status})`);
+        throw new Error(errorMessage);
       }
 
       await loadService(currentService.id);
       serviceMessage = `Removed ${item.title}.`;
-    } catch {
-      serviceMessage = "Could not remove this service item.";
+    } catch (error) {
+      serviceMessage = error instanceof Error ? error.message : "Could not remove this service item.";
     }
   };
 
