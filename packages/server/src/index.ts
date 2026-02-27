@@ -4,6 +4,7 @@ import { initializeDatabase } from "./db/migrate";
 import { PluginManager } from "./plugin-manager";
 import { createThemeEngine, createThemeStore } from "./themes/store";
 import { createServiceStore } from "./services/store";
+import { createCustomSlidesStore } from "./plugins/custom-slides-store";
 
 const port = Number(Bun.env.PORT ?? 4100);
 const databaseConnection = initializeDatabase();
@@ -13,6 +14,7 @@ await themeStore.ensureDefaultTheme();
 const { app, loadDefaultPlugins } = createApp({
   themeStore,
   serviceStore: createServiceStore(databaseConnection.db),
+  customSlidesStore: createCustomSlidesStore(databaseConnection.db),
   pluginManager: new PluginManager({
     db: databaseConnection.db,
     themeEngine: createThemeEngine(themeStore)

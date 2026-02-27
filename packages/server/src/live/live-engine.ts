@@ -1,6 +1,8 @@
 import type { ThemeDefinition } from "@worship-presenter/core";
+import { renderCustomSlide } from "@worship-presenter/plugin-custom-slides";
 import type { ServiceStore, ServiceWithItems, ServiceItemRecord } from "../services/store";
 import type { ThemeStore } from "../themes/store";
+import type { CustomSlideSetRecord, CustomSlidesStore } from "../plugins/custom-slides-store";
 import {
   createLiveStateMessage,
   type WebSocketSyncEngine
@@ -8,7 +10,6 @@ import {
 
 const PRELOAD_MESSAGE_TYPE = "slide:preload";
 const slideCountsByPluginType: Record<string, number> = {
-  "custom-slides": 3,
   songs: 4,
   images: 1,
   media: 1
@@ -29,7 +30,9 @@ export interface LiveSlide {
   content: {
     text: string;
     title: string;
+    html?: string;
   };
+  html?: string;
   themeId: string;
   theme: ThemeDefinition;
   themeCss: string;
@@ -63,6 +66,7 @@ export interface GotoInput {
 export interface LiveEngineDependencies {
   serviceStore: ServiceStore;
   themeStore: Pick<ThemeStore, "getThemeById" | "getDefaultTheme">;
+  customSlidesStore: Pick<CustomSlidesStore, "getSlideSetById">;
   syncEngine: WebSocketSyncEngine;
 }
 
@@ -124,19 +128,39 @@ const buildThemeCss = (theme: ThemeDefinition): string => {
   return declarations.join("\n");
 };
 
-const resolveSlideCount = (item: ServiceItemRecord): number => {
-  const fromPlugin = slideCountsByPluginType[item.pluginType];
-  if (typeof fromPlugin === "number" && Number.isInteger(fromPlugin) && fromPlugin > 0) {
-    return fromPlugin;
+const resolveSlideText = (slide: CustomSlideSetRecord["slides"][number] | undefined, title: string, index: number): string => {
+  if (!slide) {
+    return sanitizeText(`${title}\nSlide ${index + 1}`);
   }
 
-  if (item.pluginType === "custom-slides") {
-    const parts = item.contentId.split(":");
-    const maybeNumeric = Number.parseInt(parts[1] ?? "", 10);
+  return sanitizeText(slide.text);
+};
 
-    if (Number.isInteger(maybeNumeric) && maybeNumeric > 0) {
-      return Math.max(1, Math.min(10, maybeNumeric));
-    }
+const parseCustomSlidesSetId = (contentId: string): string | null => {
+  const direct = Number.parseInt(contentId, 10);
+
+  if (Number.isInteger(direct) && direct > 0) {
+    return String(direct);
+  }
+
+  const prefixed = Number.parseInt(contentId.replace(/^custom-slides:/, ""), 10);
+
+  if (Number.isInteger(prefixed) && prefixed > 0) {
+    return String(prefixed);
+  }
+
+  return null;
+};
+
+const resolveSlideCount = (item: ServiceItemRecord, customSet: CustomSlideSetRecord | null): number => {
+  if (item.pluginType === "custom-slides") {
+    return Math.max(1, customSet?.slides.length ?? 1);
+  }
+
+  const fromPlugin = slideCountsByPluginType[item.pluginType];
+
+  if (typeof fromPlugin === "number" && Number.isInteger(fromPlugin) && fromPlugin > 0) {
+    return fromPlugin;
   }
 
   return defaultSlideCount;
@@ -145,6 +169,7 @@ const resolveSlideCount = (item: ServiceItemRecord): number => {
 export class LiveEngine {
   private readonly serviceStore: LiveEngineDependencies["serviceStore"];
   private readonly themeStore: LiveEngineDependencies["themeStore"];
+  private readonly customSlidesStore: LiveEngineDependencies["customSlidesStore"];
   private readonly syncEngine: WebSocketSyncEngine;
 
   private state: LiveEngineState = {
@@ -163,6 +188,7 @@ export class LiveEngine {
   public constructor(dependencies: LiveEngineDependencies) {
     this.serviceStore = dependencies.serviceStore;
     this.themeStore = dependencies.themeStore;
+    this.customSlidesStore = dependencies.customSlidesStore;
     this.syncEngine = dependencies.syncEngine;
   }
 
@@ -235,7 +261,8 @@ export class LiveEngine {
 
     const currentItemIndex = this.clampItemIndex(service, this.state.currentItemIndex);
     const currentItem = service.items[currentItemIndex]!;
-    const currentSlideCount = resolveSlideCount(currentItem);
+    const currentCustomSlideSet = await this.getCustomSlideSet(currentItem);
+    const currentSlideCount = resolveSlideCount(currentItem, currentCustomSlideSet);
 
     if (this.state.currentSlideIndex + 1 < currentSlideCount) {
       return this.applyPosition({
@@ -289,7 +316,8 @@ export class LiveEngine {
 
     const previousItemIndex = currentItemIndex - 1;
     const previousItem = service.items[previousItemIndex]!;
-    const previousItemSlideCount = resolveSlideCount(previousItem);
+    const previousCustomSlideSet = await this.getCustomSlideSet(previousItem);
+    const previousItemSlideCount = resolveSlideCount(previousItem, previousCustomSlideSet);
 
     return this.applyPosition({
       service,
@@ -324,12 +352,13 @@ export class LiveEngine {
   }): Promise<LiveEngineState> {
     const itemIndex = this.clampItemIndex(options.service, options.itemIndex);
     const item = options.service.items[itemIndex]!;
-    const slideCount = resolveSlideCount(item);
+    const customSlideSet = await this.getCustomSlideSet(item);
+    const slideCount = resolveSlideCount(item, customSlideSet);
 
     const slideIndex = Math.min(ensureNonNegativeInteger(options.slideIndex), Math.max(0, slideCount - 1));
 
-    const slide = await this.createSlide(options.service, item, itemIndex, slideIndex);
-    const nextPosition = this.resolveNextPosition(options.service, itemIndex, slideIndex);
+    const slide = await this.createSlide(options.service, item, itemIndex, slideIndex, customSlideSet);
+    const nextPosition = await this.resolveNextPosition(options.service, itemIndex, slideIndex, customSlideSet);
     const nextSlide =
       nextPosition === null
         ? null
@@ -337,7 +366,8 @@ export class LiveEngine {
             options.service,
             options.service.items[nextPosition.itemIndex]!,
             nextPosition.itemIndex,
-            nextPosition.slideIndex
+            nextPosition.slideIndex,
+            nextPosition.customSlideSet
           );
 
     this.state = {
@@ -377,14 +407,34 @@ export class LiveEngine {
     service: ServiceWithItems,
     item: ServiceItemRecord,
     itemIndex: number,
-    slideIndex: number
+    slideIndex: number,
+    customSlideSet: CustomSlideSetRecord | null
   ): Promise<LiveSlide> {
     const theme = await this.resolveThemeForItem(item);
     const themeCss = buildThemeCss(theme);
 
     const baseLabel = formatPluginLabel(item.pluginType);
-    const title = `${baseLabel} • ${item.contentId}`;
-    const text = sanitizeText(`${title}\nSlide ${slideIndex + 1}`);
+    const title = customSlideSet?.title ?? `${baseLabel} • ${item.contentId}`;
+    const customSlide = customSlideSet?.slides[slideIndex];
+    const text = resolveSlideText(customSlide, title, slideIndex);
+
+    let html: string | undefined;
+
+    if (item.pluginType === "custom-slides") {
+      html = await renderCustomSlide(
+        {
+          id: `${service.id}:${item.id}:${slideIndex}`,
+          pluginType: item.pluginType,
+          title,
+          content: {
+            title,
+            text
+          },
+          ...(item.themeId ? { themeId: item.themeId } : {})
+        },
+        theme
+      );
+    }
 
     return {
       id: `${service.id}:${item.id}:${slideIndex}`,
@@ -398,11 +448,13 @@ export class LiveEngine {
       text,
       content: {
         title,
-        text
+        text,
+        ...(html ? { html } : {})
       },
       themeId: theme.id,
       theme,
-      themeCss
+      themeCss,
+      ...(html ? { html } : {})
     };
   }
 
@@ -417,23 +469,25 @@ export class LiveEngine {
     return this.themeStore.getDefaultTheme();
   }
 
-  private resolveNextPosition(
+  private async resolveNextPosition(
     service: ServiceWithItems,
     itemIndex: number,
-    slideIndex: number
-  ): { itemIndex: number; slideIndex: number } | null {
+    slideIndex: number,
+    currentCustomSlideSet: CustomSlideSetRecord | null
+  ): Promise<{ itemIndex: number; slideIndex: number; customSlideSet: CustomSlideSetRecord | null } | null> {
     const item = service.items[itemIndex];
 
     if (!item) {
       return null;
     }
 
-    const slideCount = resolveSlideCount(item);
+    const slideCount = resolveSlideCount(item, currentCustomSlideSet);
 
     if (slideIndex + 1 < slideCount) {
       return {
         itemIndex,
-        slideIndex: slideIndex + 1
+        slideIndex: slideIndex + 1,
+        customSlideSet: currentCustomSlideSet
       };
     }
 
@@ -441,9 +495,14 @@ export class LiveEngine {
       return null;
     }
 
+    const nextItemIndex = itemIndex + 1;
+    const nextItem = service.items[nextItemIndex]!;
+    const nextCustomSlideSet = await this.getCustomSlideSet(nextItem);
+
     return {
-      itemIndex: itemIndex + 1,
-      slideIndex: 0
+      itemIndex: nextItemIndex,
+      slideIndex: 0,
+      customSlideSet: nextCustomSlideSet
     };
   }
 
@@ -482,6 +541,20 @@ export class LiveEngine {
     }
 
     return index;
+  }
+
+  private async getCustomSlideSet(item: ServiceItemRecord): Promise<CustomSlideSetRecord | null> {
+    if (item.pluginType !== "custom-slides") {
+      return null;
+    }
+
+    const setId = parseCustomSlidesSetId(item.contentId);
+
+    if (!setId) {
+      return null;
+    }
+
+    return this.customSlidesStore.getSlideSetById(setId);
   }
 
   private async requireService(serviceId: string): Promise<ServiceWithItems> {

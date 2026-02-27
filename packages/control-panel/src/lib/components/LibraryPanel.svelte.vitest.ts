@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import { describe, expect, test, vi } from "vitest";
+import type { LibraryItemSummary } from "$lib/types";
 import LibraryPanel from "./LibraryPanel.svelte";
 
 describe("LibraryPanel", () => {
@@ -97,7 +98,12 @@ describe("LibraryPanel", () => {
       },
       onPluginSelect: undefined,
       onAddToService,
-      addingContentId: null
+      addingContentId: null,
+      managePluginId: "custom-slides",
+      deletingContentId: null,
+      onCreateItem: undefined,
+      onEditItem: undefined,
+      onDeleteItem: undefined
     });
 
     await fireEvent.click(screen.getByRole("button", { name: "Add Welcome to service" }));
@@ -107,6 +113,51 @@ describe("LibraryPanel", () => {
       contentId: "slide-set-1",
       title: "Welcome"
     });
+  });
+
+  test("shows create, edit, and delete controls for managed plugin", async () => {
+    const onCreateItem = vi.fn();
+    const onEditItem = vi.fn();
+    const onDeleteItem = vi.fn();
+
+    const item: LibraryItemSummary = {
+      id: "slide-set-1",
+      title: "Welcome",
+      pluginType: "custom-slides",
+      slideCount: 3
+    };
+
+    render(LibraryPanel, {
+      plugins: [
+        {
+          id: "custom-slides",
+          name: "custom-slides",
+          version: "0.1.0",
+          label: "Custom Slides"
+        }
+      ],
+      selectedPluginId: "custom-slides",
+      libraryItemsByPlugin: {
+        "custom-slides": [item]
+      },
+      onPluginSelect: undefined,
+      onAddToService: undefined,
+      addingContentId: null,
+      managePluginId: "custom-slides",
+      deletingContentId: null,
+      onCreateItem,
+      onEditItem,
+      onDeleteItem
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Edit Welcome" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete Welcome" }));
+
+    expect(onCreateItem).toHaveBeenCalledTimes(1);
+    expect(onEditItem).toHaveBeenCalledWith(item);
+    expect(onDeleteItem).toHaveBeenCalledWith(item);
+    expect(screen.getByText("3 slides")).toBeInTheDocument();
   });
 
   test("shows actionable empty state when no plugins exist", () => {

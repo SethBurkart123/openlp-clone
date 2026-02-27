@@ -42,6 +42,7 @@ export interface ServiceStore {
   addServiceItem(serviceId: string, input: AddServiceItemInput): Promise<ServiceItemRecord | null>;
   removeServiceItem(serviceId: string, itemId: string): Promise<boolean | null>;
   reorderServiceItems(serviceId: string, input: ReorderServiceItemsInput): Promise<ServiceItemRecord[] | null>;
+  updateServiceItemTheme(serviceId: string, itemId: string, themeId: string | null): Promise<ServiceItemRecord | null>;
 }
 
 const parseId = (value: string): number | null => {
@@ -290,6 +291,53 @@ export class DatabaseServiceStore implements ServiceStore {
     return reordered;
   }
 
+  public async updateServiceItemTheme(
+    serviceId: string,
+    itemId: string,
+    themeId: string | null
+  ): Promise<ServiceItemRecord | null> {
+    const parsedServiceId = parseId(serviceId);
+    const parsedItemId = parseId(itemId);
+
+    if (!parsedServiceId || !parsedItemId) {
+      return null;
+    }
+
+    const existingItem = this.db
+      .select()
+      .from(serviceItems)
+      .where(and(eq(serviceItems.id, parsedItemId), eq(serviceItems.serviceId, parsedServiceId)))
+      .get();
+
+    if (!existingItem) {
+      return null;
+    }
+
+    const parsedThemeId = themeId === null ? null : parseId(themeId);
+
+    if (themeId !== null && !parsedThemeId) {
+      return null;
+    }
+
+    this.db
+      .update(serviceItems)
+      .set({
+        themeId: parsedThemeId
+      })
+      .where(and(eq(serviceItems.id, parsedItemId), eq(serviceItems.serviceId, parsedServiceId)))
+      .run();
+
+    this.touchService(parsedServiceId);
+
+    const updated = this.db
+      .select()
+      .from(serviceItems)
+      .where(and(eq(serviceItems.id, parsedItemId), eq(serviceItems.serviceId, parsedServiceId)))
+      .get();
+
+    return updated ? toServiceItemRecord(updated) : null;
+  }
+
   private touchService(serviceId: number): void {
     this.db
       .update(services)
@@ -424,6 +472,52 @@ export class InMemoryServiceStore implements ServiceStore {
     this.touchService(service.id);
 
     return reordered.map((item) => ({ ...item }));
+  }
+
+  public async updateServiceItemTheme(
+    serviceId: string,
+    itemId: string,
+    themeId: string | null
+  ): Promise<ServiceItemRecord | null> {
+    const service = this.services.find((entry) => entry.id === serviceId);
+
+    if (!service) {
+      return null;
+    }
+
+    if (themeId !== null) {
+      const parsedThemeId = Number.parseInt(themeId, 10);
+
+      if (!Number.isInteger(parsedThemeId) || parsedThemeId <= 0) {
+        return null;
+      }
+    }
+
+    const items = this.itemsByService.get(service.id) ?? [];
+    const itemIndex = items.findIndex((item) => item.id === itemId);
+
+    if (itemIndex < 0) {
+      return null;
+    }
+
+    const existing = items[itemIndex];
+
+    if (!existing) {
+      return null;
+    }
+
+    const updated: ServiceItemRecord = {
+      ...existing,
+      themeId
+    };
+
+    const nextItems = items.slice();
+    nextItems[itemIndex] = updated;
+
+    this.itemsByService.set(service.id, nextItems);
+    this.touchService(service.id);
+
+    return { ...updated };
   }
 
   private touchService(serviceId: string): void {

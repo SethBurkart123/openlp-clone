@@ -37,3 +37,23 @@ export const serviceItems = sqliteTable("service_items", {
   order: integer("order").notNull(),
   themeId: integer("theme_id").references(() => themes.id, { onDelete: "set null" })
 });
+
+export const customSlideSets = sqliteTable("custom_slide_sets", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull(),
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`)
+});
+
+export const customSlides = sqliteTable("custom_slides", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  setId: integer("set_id")
+    .notNull()
+    .references(() => customSlideSets.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  order: integer("order").notNull()
+});

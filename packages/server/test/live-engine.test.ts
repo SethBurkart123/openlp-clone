@@ -3,6 +3,7 @@ import type { LiveStatePayload, SyncMessage } from "@worship-presenter/core";
 import { createInMemoryServiceStore } from "../src/services/store";
 import { WebSocketSyncEngine, type SyncSocket } from "../src/websocket/sync-engine";
 import { createInMemoryThemeStore } from "../src/themes/store";
+import { createInMemoryCustomSlidesStore } from "../src/plugins/custom-slides-store";
 import { LiveEngine, type LiveSlide } from "../src/live/live-engine";
 
 class MockSocket implements SyncSocket {
@@ -49,13 +50,19 @@ const clearSocketMessages = (...sockets: MockSocket[]): void => {
 const createFixture = async () => {
   const serviceStore = createInMemoryServiceStore();
   const themeStore = createInMemoryThemeStore();
+  const customSlidesStore = createInMemoryCustomSlidesStore();
   await themeStore.ensureDefaultTheme();
+
+  await customSlidesStore.createSlideSet({
+    title: "Custom Set 1",
+    slides: [{ text: "Custom One" }, { text: "Custom Two" }, { text: "Custom Three" }]
+  });
 
   const service = await serviceStore.createService({ name: "Sunday Service" });
 
   const firstItem = await serviceStore.addServiceItem(service.id, {
     pluginType: "custom-slides",
-    contentId: "custom-slides:1"
+    contentId: "1"
   });
 
   const secondItem = await serviceStore.addServiceItem(service.id, {
@@ -79,6 +86,7 @@ const createFixture = async () => {
   const liveEngine = new LiveEngine({
     serviceStore,
     themeStore,
+    customSlidesStore,
     syncEngine
   });
 
@@ -109,6 +117,7 @@ describe("LiveEngine state machine", () => {
     expect(state.currentSlideIndex).toBe(0);
     expect(state.currentItemId).toBe(fixture.firstItem.id);
     expect(state.slide).not.toBeNull();
+    expect(state.slide?.text).toBe("Custom One");
 
     const displayPayload = findLatestMessage(fixture.displaySocket, "live:state")?.payload as LiveStatePayload;
     expect(displayPayload).toMatchObject({
@@ -150,6 +159,7 @@ describe("LiveEngine state machine", () => {
 
     expect(state.currentItemIndex).toBe(0);
     expect(state.currentSlideIndex).toBe(1);
+    expect(state.slide?.text).toBe("Custom Two");
   });
 
   test("next on final slide of item advances to first slide of next item", async () => {

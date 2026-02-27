@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import type { Plugin } from "@worship-presenter/core";
 import type { PluginManager } from "../plugin-manager";
+import { createCustomSlidesRoutes } from "./custom-slides-routes";
+import type { CustomSlidesStore } from "./custom-slides-store";
 
 interface PluginSummary {
   id: string;
@@ -32,6 +34,7 @@ const toPluginSummary = (plugin: Plugin): PluginSummary => {
 
 export interface CreatePluginRoutesOptions {
   pluginManager: Pick<PluginManager, "getPlugins">;
+  customSlidesStore?: CustomSlidesStore;
 }
 
 export const createPluginRoutes = (options: CreatePluginRoutesOptions): Hono => {
@@ -41,6 +44,15 @@ export const createPluginRoutes = (options: CreatePluginRoutesOptions): Hono => 
     const plugins = options.pluginManager.getPlugins().map((plugin) => toPluginSummary(plugin));
     return c.json({ plugins });
   });
+
+  if (options.customSlidesStore) {
+    app.route(
+      "/custom-slides",
+      createCustomSlidesRoutes({
+        customSlidesStore: options.customSlidesStore
+      })
+    );
+  }
 
   return app;
 };

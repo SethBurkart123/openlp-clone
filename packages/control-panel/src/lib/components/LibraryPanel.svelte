@@ -8,6 +8,11 @@
     onPluginSelect?: (pluginId: string) => void;
     onAddToService?: (input: AddToServiceInput) => void;
     addingContentId: string | null;
+    managePluginId?: string;
+    deletingContentId?: string | null;
+    onCreateItem?: () => void;
+    onEditItem?: (item: LibraryItemSummary) => void;
+    onDeleteItem?: (item: LibraryItemSummary) => void;
   }
 
   let {
@@ -16,8 +21,15 @@
     libraryItemsByPlugin,
     onPluginSelect,
     onAddToService,
-    addingContentId
+    addingContentId,
+    managePluginId,
+    deletingContentId = null,
+    onCreateItem,
+    onEditItem,
+    onDeleteItem
   }: Props = $props();
+
+  const canManageSelectedPlugin = $derived.by(() => selectedPlugin?.id === managePluginId);
 
   const hasPlugins = $derived.by(() => plugins.length > 0);
 
@@ -72,10 +84,18 @@
 
     {#if selectedPlugin}
       <div class="plugin-panel" role="tabpanel">
-        <h3>{selectedPlugin.label}</h3>
-        {#if selectedPlugin.description}
-          <p class="description">{selectedPlugin.description}</p>
-        {/if}
+        <div class="plugin-header-row">
+          <div>
+            <h3>{selectedPlugin.label}</h3>
+            {#if selectedPlugin.description}
+              <p class="description">{selectedPlugin.description}</p>
+            {/if}
+          </div>
+
+          {#if canManageSelectedPlugin}
+            <button type="button" class="create-button" onclick={() => onCreateItem?.()}>Create</button>
+          {/if}
+        </div>
 
         {#if selectedLibraryItems.length === 0}
           <div class="empty-state">
@@ -89,20 +109,40 @@
                 <div>
                   <p class="item-title">{item.title}</p>
                   <small>{item.pluginType}</small>
+                  {#if item.slideCount !== undefined}
+                    <small class="meta">{item.slideCount} slide{item.slideCount === 1 ? "" : "s"}</small>
+                  {/if}
                 </div>
-                <button
-                  type="button"
-                  disabled={addingContentId === item.id}
-                  aria-label={`Add ${item.title} to service`}
-                  onclick={() =>
-                    onAddToService?.({
-                      pluginType: item.pluginType,
-                      contentId: item.id,
-                      title: item.title
-                    })}
-                >
-                  {addingContentId === item.id ? "Adding..." : "Add to Service"}
-                </button>
+                <div class="item-actions">
+                  <button
+                    type="button"
+                    disabled={addingContentId === item.id}
+                    aria-label={`Add ${item.title} to service`}
+                    onclick={() =>
+                      onAddToService?.({
+                        pluginType: item.pluginType,
+                        contentId: item.id,
+                        title: item.title
+                      })}
+                  >
+                    {addingContentId === item.id ? "Adding..." : "Add to Service"}
+                  </button>
+
+                  {#if canManageSelectedPlugin}
+                    <button type="button" class="secondary" aria-label={`Edit ${item.title}`} onclick={() => onEditItem?.(item)}>
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      class="danger"
+                      aria-label={`Delete ${item.title}`}
+                      disabled={deletingContentId === item.id}
+                      onclick={() => onDeleteItem?.(item)}
+                    >
+                      {deletingContentId === item.id ? "Deleting..." : "Delete"}
+                    </button>
+                  {/if}
+                </div>
               </li>
             {/each}
           </ul>
@@ -168,10 +208,29 @@
     flex-direction: column;
   }
 
+  .plugin-header-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
   .plugin-panel h3 {
     margin: 0;
     font-size: 0.95rem;
     color: #f8fafc;
+  }
+
+  .create-button {
+    border: 1px solid #1d4ed8;
+    border-radius: 0.45rem;
+    background: #2563eb;
+    color: #eff6ff;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.3rem 0.55rem;
+    cursor: pointer;
   }
 
   .description {
@@ -230,6 +289,17 @@
     text-transform: capitalize;
   }
 
+  .library-items .meta {
+    display: block;
+    text-transform: none;
+  }
+
+  .item-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
   .library-items button {
     border: 1px solid #1d4ed8;
     border-radius: 0.45rem;
@@ -241,6 +311,18 @@
     padding: 0.35rem 0.55rem;
     cursor: pointer;
     white-space: nowrap;
+  }
+
+  .library-items button.secondary {
+    border-color: #334155;
+    background: #1f2937;
+    color: #f1f5f9;
+  }
+
+  .library-items button.danger {
+    border-color: #7f1d1d;
+    background: #991b1b;
+    color: #fee2e2;
   }
 
   .library-items button:disabled {

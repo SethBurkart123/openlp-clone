@@ -4,6 +4,7 @@
   import ServiceBuilder from "$lib/components/ServiceBuilder.svelte";
   import PreviewPane from "$lib/components/PreviewPane.svelte";
   import LiveControls from "$lib/components/LiveControls.svelte";
+  import CustomSlidesEditor from "$lib/components/CustomSlidesEditor.svelte";
   import type {
     AddToServiceInput,
     ControlConnectionStatus,
@@ -12,13 +13,17 @@
     PluginSummary,
     ServiceItemSummary,
     ServiceSummary,
-    ServiceWithItems
+    ServiceWithItems,
+    ThemeSummary
   } from "$lib/types";
 
   const pluginEndpoint = "/api/plugins";
+  const customSlidesEndpoint = "/api/plugins/custom-slides";
+  const themesEndpoint = "/api/themes";
   const servicesEndpoint = "/api/services";
   const liveEndpoint = "/api/live";
   const reconnectDelayMs = 1_500;
+  const customSlidesPluginId = "custom-slides";
 
   const initialLiveState: ControlLiveState = {
     state: "idle",
@@ -45,6 +50,17 @@
   let selectedPluginId = $state<string | null>(null);
   let libraryItemsByPlugin = $state<Record<string, LibraryItemSummary[]>>({});
 
+  let themes = $state<ThemeSummary[]>([]);
+  let themeUpdatingItemId = $state<string | null>(null);
+
+  let customSlidesEditorOpen = $state(false);
+  let customSlidesEditorMode = $state<"create" | "edit">("create");
+  let customSlidesEditingSetId = $state<string | null>(null);
+  let customSlidesEditorTitle = $state("");
+  let customSlidesEditorSlides = $state<Array<{ id: string; text: string }>>([]);
+  let customSlidesSaving = $state(false);
+  let deletingCustomSlidesId = $state<string | null>(null);
+
   let currentService = $state<ServiceSummary | null>(null);
   let serviceItems = $state<ServiceItemSummary[]>([]);
   let selectedServiceItemId = $state<string | null>(null);
@@ -65,11 +81,49 @@
   const wsUrl = $derived.by(() => `${wsProtocol}//${location.host}/ws`);
   const isConnected = $derived.by(() => connectionStatus === "connected");
 
+  const resolveServiceItemTitle = (item: ServiceItemSummary): string => {
+    if (item.pluginType === customSlidesPluginId) {
+      const directKey = `${customSlidesPluginId}:${item.contentId}`;
+
+      if (contentTitleById[directKey]) {
+        return contentTitleById[directKey]!;
+      }
+
+      const fallbackKey = `${customSlidesPluginId}:custom-slides:${item.contentId}`;
+
+      if (contentTitleById[fallbackKey]) {
+        return contentTitleById[fallbackKey]!;
+      }
+    }
+
+    return contentTitleById[item.contentId] ?? item.contentId;
+  };
+
   const mapServiceItem = (item: ServiceItemSummary): ServiceItemSummary => {
     return {
       ...item,
-      title: contentTitleById[item.contentId] ?? item.contentId
+      title: resolveServiceItemTitle(item)
     };
+  };
+
+  const createEditorSlide = (text = ""): { id: string; text: string } => {
+    return {
+      id: crypto.randomUUID(),
+      text
+    };
+  };
+
+  const mapCustomSlidesLibraryItems = (
+    slideSets: Array<{ id: string; title: string; slideCount: number; createdAt: string; updatedAt: string }>
+  ): LibraryItemSummary[] => {
+    return slideSets.map((slideSet) => ({
+      id: slideSet.id,
+      title: slideSet.title,
+      pluginType: customSlidesPluginId,
+      slideCount: slideSet.slideCount,
+      createdAt: slideSet.createdAt,
+      updatedAt: slideSet.updatedAt
+    }));
   };
 
   const buildLibraryItemsForPlugin = (plugin: PluginSummary): LibraryItemSummary[] => {
@@ -89,6 +143,11 @@
     const nextItems: Record<string, LibraryItemSummary[]> = {};
 
     nextPlugins.forEach((plugin) => {
+      if (plugin.id === customSlidesPluginId) {
+        nextItems[plugin.id] = libraryItemsByPlugin[plugin.id] ?? [];
+        return;
+      }
+
       nextItems[plugin.id] = libraryItemsByPlugin[plugin.id] ?? buildLibraryItemsForPlugin(plugin);
     });
 
@@ -99,10 +158,74 @@
     Object.values(nextItems)
       .flat()
       .forEach((item) => {
-        nextTitles[item.id] = item.title;
+        const contentKey = item.pluginType === customSlidesPluginId ? `${customSlidesPluginId}:${item.id}` : item.id;
+        nextTitles[contentKey] = item.title;
       });
 
     contentTitleById = nextTitles;
+  };
+
+  const loadCustomSlidesLibrary = async () => {
+    try {
+      const response = await fetch(customSlidesEndpoint, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to load custom slides (${response.status})`);
+      }
+
+      const payload = (await response.json()) as {
+        slideSets?: Array<{ id: string; title: string; slideCount: number; createdAt: string; updatedAt: string }>;
+      };
+
+      const mapped = mapCustomSlidesLibraryItems(payload.slideSets ?? []);
+
+      libraryItemsByPlugin = {
+        ...libraryItemsByPlugin,
+        [customSlidesPluginId]: mapped
+      };
+
+      const nextTitles = { ...contentTitleById };
+
+      mapped.forEach((item) => {
+        nextTitles[`${customSlidesPluginId}:${item.id}`] = item.title;
+      });
+
+      contentTitleById = nextTitles;
+    } catch {
+      libraryItemsByPlugin = {
+        ...libraryItemsByPlugin,
+        [customSlidesPluginId]: []
+      };
+    }
+  };
+
+  const loadThemes = async () => {
+    try {
+      const response = await fetch(themesEndpoint, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to load themes (${response.status})`);
+      }
+
+      const payload = (await response.json()) as {
+        themes?: Array<{ id: string; name: string }>;
+      };
+
+      themes = (payload.themes ?? []).map((theme) => ({
+        id: theme.id,
+        name: theme.name
+      }));
+    } catch {
+      themes = [];
+    }
   };
 
   const readJson = async <T>(response: Response): Promise<T> => {
@@ -169,7 +292,19 @@
 
       const created = await readJson<ServiceSummary>(response);
 
-      await loadService(created.id);
+      try {
+        await loadService(created.id);
+      } catch {
+        currentService = {
+          id: created.id,
+          name: created.name,
+          createdAt: created.createdAt,
+          updatedAt: created.updatedAt
+        };
+        serviceItems = [];
+        selectedServiceItemId = null;
+      }
+
       serviceMessage = `Created ${created.name}.`;
 
       return {
@@ -230,7 +365,8 @@
 
       contentTitleById = {
         ...contentTitleById,
-        [input.contentId]: input.title
+        [input.pluginType === customSlidesPluginId ? `${customSlidesPluginId}:${input.contentId}` : input.contentId]:
+          input.title
       };
 
       await loadService(ensuredService.id);
@@ -287,6 +423,38 @@
       await loadService(currentService.id);
     } catch {
       serviceMessage = "Could not reorder service items.";
+    }
+  };
+
+  const updateServiceItemTheme = async (itemId: string, themeId: string | null) => {
+    if (!currentService) {
+      return;
+    }
+
+    themeUpdatingItemId = itemId;
+
+    try {
+      const response = await fetch(`${servicesEndpoint}/${currentService.id}/items/${itemId}/theme`, {
+        method: "PUT",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          themeId
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to update theme (${response.status})`);
+      }
+
+      await loadService(currentService.id);
+      serviceMessage = "Updated theme assignment.";
+    } catch {
+      serviceMessage = "Could not update theme assignment.";
+    } finally {
+      themeUpdatingItemId = null;
     }
   };
 
@@ -453,6 +621,173 @@
     });
   };
 
+  const openCreateCustomSlidesEditor = () => {
+    customSlidesEditorOpen = true;
+    customSlidesEditorMode = "create";
+    customSlidesEditingSetId = null;
+    customSlidesEditorTitle = "";
+    customSlidesEditorSlides = [createEditorSlide("")];
+    customSlidesSaving = false;
+  };
+
+  const openEditCustomSlidesEditor = async (item: LibraryItemSummary) => {
+    try {
+      customSlidesSaving = false;
+
+      const response = await fetch(`${customSlidesEndpoint}/${item.id}`, {
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to load custom slides (${response.status})`);
+      }
+
+      const payload = (await response.json()) as {
+        id: string;
+        title: string;
+        slides: Array<{ text: string }>;
+      };
+
+      customSlidesEditorOpen = true;
+      customSlidesEditorMode = "edit";
+      customSlidesEditingSetId = payload.id;
+      customSlidesEditorTitle = payload.title;
+      customSlidesEditorSlides = payload.slides.map((slide) => createEditorSlide(slide.text));
+
+      if (customSlidesEditorSlides.length === 0) {
+        customSlidesEditorSlides = [createEditorSlide("")];
+      }
+    } catch {
+      serviceMessage = "Could not load this custom slide set.";
+    }
+  };
+
+  const closeCustomSlidesEditor = () => {
+    customSlidesEditorOpen = false;
+    customSlidesSaving = false;
+  };
+
+  const updateEditorSlideText = (slideId: string, value: string) => {
+    customSlidesEditorSlides = customSlidesEditorSlides.map((slide) =>
+      slide.id === slideId
+        ? {
+            ...slide,
+            text: value
+          }
+        : slide
+    );
+  };
+
+  const moveEditorSlide = (slideId: string, direction: "up" | "down") => {
+    const index = customSlidesEditorSlides.findIndex((slide) => slide.id === slideId);
+
+    if (index < 0) {
+      return;
+    }
+
+    const target = direction === "up" ? index - 1 : index + 1;
+
+    if (target < 0 || target >= customSlidesEditorSlides.length) {
+      return;
+    }
+
+    const next = [...customSlidesEditorSlides];
+    const [moved] = next.splice(index, 1);
+
+    if (!moved) {
+      return;
+    }
+
+    next.splice(target, 0, moved);
+    customSlidesEditorSlides = next;
+  };
+
+  const removeEditorSlide = (slideId: string) => {
+    const next = customSlidesEditorSlides.filter((slide) => slide.id !== slideId);
+    customSlidesEditorSlides = next.length > 0 ? next : [createEditorSlide("")];
+  };
+
+  const saveCustomSlidesEditor = async () => {
+    if (customSlidesSaving) {
+      return;
+    }
+
+    const title = customSlidesEditorTitle.trim();
+    const slides = customSlidesEditorSlides
+      .map((slide) => ({
+        text: slide.text.trim()
+      }))
+      .filter((slide) => slide.text.length > 0);
+
+    if (title.length === 0 || slides.length === 0) {
+      serviceMessage = "Title and at least one slide are required.";
+      return;
+    }
+
+    customSlidesSaving = true;
+
+    try {
+      const endpoint =
+        customSlidesEditorMode === "edit" && customSlidesEditingSetId
+          ? `${customSlidesEndpoint}/${customSlidesEditingSetId}`
+          : customSlidesEndpoint;
+      const method = customSlidesEditorMode === "edit" ? "PUT" : "POST";
+
+      const response = await fetch(endpoint, {
+        method,
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          title,
+          slides
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to save custom slides (${response.status})`);
+      }
+
+      await loadCustomSlidesLibrary();
+      serviceMessage = customSlidesEditorMode === "edit" ? "Custom slide set updated." : "Custom slide set created.";
+      closeCustomSlidesEditor();
+    } catch {
+      serviceMessage = "Could not save custom slide set.";
+      customSlidesSaving = false;
+    }
+  };
+
+  const deleteCustomSlidesSet = async (item: LibraryItemSummary) => {
+    if (!window.confirm(`Delete \"${item.title}\"? This cannot be undone.`)) {
+      return;
+    }
+
+    deletingCustomSlidesId = item.id;
+
+    try {
+      const response = await fetch(`${customSlidesEndpoint}/${item.id}`, {
+        method: "DELETE",
+        headers: {
+          accept: "application/json"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to delete custom slides (${response.status})`);
+      }
+
+      await loadCustomSlidesLibrary();
+      serviceMessage = `Deleted ${item.title}.`;
+    } catch {
+      serviceMessage = "Could not delete this custom slide set.";
+    } finally {
+      deletingCustomSlidesId = null;
+    }
+  };
+
   const loadPlugins = async () => {
     try {
       const response = await fetch(pluginEndpoint, {
@@ -476,6 +811,7 @@
     }
 
     refreshLibraryItems(plugins);
+    await loadCustomSlidesLibrary();
 
     if (!selectedPluginId || !plugins.some((plugin) => plugin.id === selectedPluginId)) {
       selectedPluginId = plugins[0]?.id ?? null;
@@ -522,6 +858,18 @@
       updatedAt: readStringOrNull(candidate.updatedAt) ?? undefined
     };
   };
+
+  $effect(() => {
+    if (customSlidesEditorOpen) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+
+    return () => {
+      document.body.style.overflow = "";
+    };
+  });
 
   const handleSocketMessage = (event: MessageEvent<string>) => {
     try {
@@ -598,7 +946,7 @@
   };
 
   $effect(() => {
-    void loadPlugins();
+    void Promise.all([loadPlugins(), loadThemes()]);
     connectWebSocket();
 
     return () => {
@@ -619,16 +967,45 @@
 <div class="shell">
   <TopNav connectionStatus={connectionStatus} />
 
+  {#if customSlidesEditorOpen}
+    <div class="editor-overlay" role="presentation">
+      <div class="editor-dialog" role="dialog" aria-modal="true" aria-label="Custom slides editor dialog">
+        <CustomSlidesEditor
+          title={customSlidesEditorTitle}
+          slides={customSlidesEditorSlides}
+          isSaving={customSlidesSaving}
+          saveLabel={customSlidesEditorMode === "edit" ? "Save Changes" : "Create Slide Set"}
+          onTitleChange={(value) => {
+            customSlidesEditorTitle = value;
+          }}
+          onSlideTextChange={updateEditorSlideText}
+          onAddSlide={() => {
+            customSlidesEditorSlides = [...customSlidesEditorSlides, createEditorSlide("")];
+          }}
+          onRemoveSlide={removeEditorSlide}
+          onMoveSlide={moveEditorSlide}
+          onCancel={closeCustomSlidesEditor}
+          onSave={saveCustomSlidesEditor}
+        />
+      </div>
+    </div>
+  {/if}
+
   <main class="layout">
     <LibraryPanel
       plugins={plugins}
       {selectedPluginId}
       {libraryItemsByPlugin}
       {addingContentId}
+      managePluginId={customSlidesPluginId}
+      deletingContentId={deletingCustomSlidesId}
       onPluginSelect={(pluginId) => {
         selectedPluginId = pluginId;
       }}
       onAddToService={addItemToService}
+      onCreateItem={openCreateCustomSlidesEditor}
+      onEditItem={openEditCustomSlidesEditor}
+      onDeleteItem={deleteCustomSlidesSet}
     />
 
     <section class="service-column" aria-label="Service management panel">
@@ -656,9 +1033,12 @@
         items={serviceItems}
         selectedItemId={selectedServiceItemId}
         liveItemId={liveState.currentItemId ?? null}
+        {themes}
+        {themeUpdatingItemId}
         onSelectItem={handleSelectServiceItem}
         onMoveItem={moveServiceItem}
         onRemoveItem={removeServiceItem}
+        onThemeChange={updateServiceItemTheme}
       />
     </section>
 
@@ -694,6 +1074,22 @@
     display: flex;
     flex-direction: column;
     background: linear-gradient(180deg, #020617 0%, #0b1022 100%);
+  }
+
+  .editor-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.75);
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    z-index: 20;
+  }
+
+  .editor-dialog {
+    width: min(900px, 100%);
+    max-height: 90vh;
+    overflow: auto;
   }
 
   .layout {

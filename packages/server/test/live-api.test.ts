@@ -8,6 +8,7 @@ import { closeDatabaseConnection } from "../src/db/client";
 import { initializeDatabase } from "../src/db/migrate";
 import { createServiceStore } from "../src/services/store";
 import { createThemeStore } from "../src/themes/store";
+import { createCustomSlidesStore } from "../src/plugins/custom-slides-store";
 
 interface TestArtifact {
   dir: string;
@@ -25,10 +26,17 @@ const createLiveApiApp = async () => {
   await themeStore.ensureDefaultTheme();
 
   const serviceStore = createServiceStore(connection.db);
+  const customSlidesStore = createCustomSlidesStore(connection.db);
+
+  await customSlidesStore.createSlideSet({
+    title: "Set One",
+    slides: [{ text: "One" }, { text: "Two" }, { text: "Three" }]
+  });
 
   const { app } = createApp({
     themeStore,
-    serviceStore
+    serviceStore,
+    customSlidesStore
   });
 
   artifacts.push({
@@ -41,7 +49,13 @@ const createLiveApiApp = async () => {
 
 const createServiceWithItems = async (
   app: Pick<Hono, "request">,
-  options: { name?: string; firstPluginType?: string; secondPluginType?: string } = {}
+  options: {
+    name?: string;
+    firstPluginType?: string;
+    secondPluginType?: string;
+    firstContentId?: string;
+    secondContentId?: string;
+  } = {}
 ): Promise<{ serviceId: string; itemIds: [string, string] }> => {
   const createServiceResponse = await app.request("/api/services", {
     method: "POST",
@@ -58,7 +72,7 @@ const createServiceWithItems = async (
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       pluginType: options.firstPluginType ?? "custom-slides",
-      contentId: "custom-slides:1"
+      contentId: options.firstContentId ?? "1"
     })
   });
 
@@ -67,7 +81,7 @@ const createServiceWithItems = async (
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       pluginType: options.secondPluginType ?? "songs",
-      contentId: "songs:1"
+      contentId: options.secondContentId ?? "songs:1"
     })
   });
 
@@ -144,7 +158,7 @@ describe("live routes", () => {
     expect(body.currentItemId).toBe(seeded.itemIds[0]);
     expect(body.currentItemIndex).toBe(0);
     expect(body.currentSlideIndex).toBe(0);
-    expect(body.slide.text).toContain("Slide 1");
+    expect(body.slide.text).toContain("One");
   });
 
   test("POST /api/live/next advances within slide set", async () => {

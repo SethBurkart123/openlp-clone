@@ -99,6 +99,30 @@ describe("control-panel shell page", () => {
         );
       }
 
+      if (url.endsWith("/api/plugins/custom-slides") && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            slideSets: []
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
+      if (url.endsWith("/api/themes") && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            themes: [{ id: "1", name: "Default Theme" }]
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
+        );
+      }
+
       if (url.endsWith("/api/services/1") && method === "GET") {
         return new Response(
           JSON.stringify({

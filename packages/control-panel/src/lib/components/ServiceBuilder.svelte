@@ -1,22 +1,29 @@
 <script lang="ts">
-  import type { ServiceItemSummary } from "$lib/types";
+  import ThemeSelector from "$lib/components/ThemeSelector.svelte";
+  import type { ServiceItemSummary, ThemeSummary } from "$lib/types";
 
   interface Props {
     items: ServiceItemSummary[];
     selectedItemId: string | null;
     liveItemId?: string | null;
+    themes?: ThemeSummary[];
+    themeUpdatingItemId?: string | null;
     onSelectItem?: (itemId: string) => void;
     onMoveItem?: (itemId: string, direction: "up" | "down") => void;
     onRemoveItem?: (itemId: string) => void;
+    onThemeChange?: (itemId: string, themeId: string | null) => void;
   }
 
   let {
     items,
     selectedItemId,
     liveItemId = null,
+    themes = [],
+    themeUpdatingItemId = null,
     onSelectItem,
     onMoveItem,
-    onRemoveItem
+    onRemoveItem,
+    onThemeChange
   }: Props = $props();
 
   const hasItems = $derived(items.length > 0);
@@ -37,44 +44,55 @@
     <ol class="items">
       {#each items as item, index (item.id)}
         <li class:selected={selectedItemId === item.id} class:live={liveItemId === item.id}>
-          <button
-            type="button"
-            class="select-item"
-            aria-label={`Select item ${item.title}`}
-            onclick={() => onSelectItem?.(item.id)}
-          >
-            <span>{item.title}</span>
-            <small>{item.pluginType}</small>
-            {#if liveItemId === item.id}
-              <em class="live-badge" aria-label="Live item">LIVE</em>
-            {/if}
-          </button>
+          <div class="item-main-row">
+            <button
+              type="button"
+              class="select-item"
+              aria-label={`Select item ${item.title}`}
+              onclick={() => onSelectItem?.(item.id)}
+            >
+              <span>{item.title}</span>
+              <small>{item.pluginType}</small>
+              {#if liveItemId === item.id}
+                <em class="live-badge" aria-label="Live item">LIVE</em>
+              {/if}
+            </button>
 
-          <div class="item-actions">
-            <button
-              type="button"
-              aria-label={`Move ${item.title} up`}
-              disabled={index === 0}
-              onclick={() => onMoveItem?.(item.id, "up")}
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              aria-label={`Move ${item.title} down`}
-              disabled={index === items.length - 1}
-              onclick={() => onMoveItem?.(item.id, "down")}
-            >
-              ↓
-            </button>
-            <button
-              type="button"
-              class="remove"
-              aria-label={`Remove ${item.title}`}
-              onclick={() => onRemoveItem?.(item.id)}
-            >
-              Remove
-            </button>
+            <div class="item-actions">
+              <button
+                type="button"
+                aria-label={`Move ${item.title} up`}
+                disabled={index === 0}
+                onclick={() => onMoveItem?.(item.id, "up")}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                aria-label={`Move ${item.title} down`}
+                disabled={index === items.length - 1}
+                onclick={() => onMoveItem?.(item.id, "down")}
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                class="remove"
+                aria-label={`Remove ${item.title}`}
+                onclick={() => onRemoveItem?.(item.id)}
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+
+          <div class="item-theme-row">
+            <ThemeSelector
+              themes={themes}
+              value={item.themeId}
+              disabled={themeUpdatingItemId === item.id}
+              onChange={(themeId) => onThemeChange?.(item.id, themeId)}
+            />
           </div>
         </li>
       {/each}
@@ -135,13 +153,24 @@
 
   .items li {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
+    flex-direction: column;
+    gap: 0.45rem;
     background: #111827;
     border: 1px solid #334155;
     border-radius: 0.5rem;
     padding: 0.45rem 0.55rem;
+  }
+
+  .item-main-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .item-theme-row {
+    display: flex;
+    justify-content: flex-end;
   }
 
   .items li.selected {

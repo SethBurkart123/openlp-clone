@@ -32,6 +32,14 @@ export interface LibraryItemSummary {
   id: string;
   title: string;
   pluginType: string;
+  slideCount?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ThemeSummary {
+  id: string;
+  name: string;
 }
 
 export interface AddToServiceInput {

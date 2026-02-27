@@ -34,6 +34,28 @@ const parseThemeId = (value: unknown): string | null => {
   return String(numeric);
 };
 
+const parseThemeUpdateInput = (value: unknown): { themeId: string | null } | null => {
+  if (!isObjectRecord(value)) {
+    return null;
+  }
+
+  if (!Object.hasOwn(value, "themeId")) {
+    return null;
+  }
+
+  if (value.themeId === null) {
+    return { themeId: null };
+  }
+
+  const themeId = parseThemeId(value.themeId);
+
+  if (!themeId) {
+    return null;
+  }
+
+  return { themeId };
+};
+
 const parseCreateServiceInput = (value: unknown): CreateServiceInput | null => {
   if (!isObjectRecord(value)) {
     return null;
@@ -195,6 +217,30 @@ export const createServiceRoutes = (options: CreateServiceRoutesOptions): Hono =
     }
 
     return c.json({ ok: true, removedItemId: itemId });
+  });
+
+  app.put("/:id/items/:itemId/theme", async (c) => {
+    const serviceId = parseIdParam(c.req.param("id"));
+    const itemId = parseIdParam(c.req.param("itemId"));
+
+    if (!serviceId || !itemId) {
+      return c.json({ error: "Invalid service or item id" }, 400);
+    }
+
+    const payload = await c.req.json();
+    const input = parseThemeUpdateInput(payload);
+
+    if (!input) {
+      return c.json({ error: "Invalid theme update payload" }, 400);
+    }
+
+    const updated = await options.serviceStore.updateServiceItemTheme(serviceId, itemId, input.themeId);
+
+    if (!updated) {
+      return c.json({ error: "Service or item not found" }, 404);
+    }
+
+    return c.json(updated);
   });
 
   app.put("/:id/items/reorder", async (c) => {

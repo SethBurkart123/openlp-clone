@@ -2,14 +2,22 @@ import { render, screen, fireEvent } from "@testing-library/svelte";
 import { describe, expect, test, vi } from "vitest";
 import ServiceBuilder from "./ServiceBuilder.svelte";
 
+const sharedThemes = [
+  { id: "1", name: "Default" },
+  { id: "2", name: "Blue" }
+];
+
 describe("ServiceBuilder", () => {
   test("renders empty-state guidance for first-run services", () => {
     render(ServiceBuilder, {
       items: [],
       selectedItemId: null,
+      themes: sharedThemes,
       onSelectItem: undefined,
       onMoveItem: undefined,
-      onRemoveItem: undefined
+      onRemoveItem: undefined,
+      onThemeChange: undefined,
+      themeUpdatingItemId: null
     });
 
     expect(screen.getByText(/Service Builder/i)).toBeInTheDocument();
@@ -42,9 +50,12 @@ describe("ServiceBuilder", () => {
         }
       ],
       selectedItemId: "item-1",
+      themes: sharedThemes,
       onSelectItem,
       onMoveItem,
-      onRemoveItem
+      onRemoveItem,
+      onThemeChange: undefined,
+      themeUpdatingItemId: null
     });
 
     expect(screen.getByText("Welcome")).toBeInTheDocument();
@@ -82,12 +93,44 @@ describe("ServiceBuilder", () => {
         }
       ],
       selectedItemId: null,
+      themes: sharedThemes,
       onSelectItem: undefined,
       onMoveItem: undefined,
-      onRemoveItem: undefined
+      onRemoveItem: undefined,
+      onThemeChange: undefined,
+      themeUpdatingItemId: null
     });
 
     expect(screen.getByRole("button", { name: "Move First up" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move Second down" })).toBeDisabled();
+  });
+
+  test("handles per-item theme assignment callback", async () => {
+    const onThemeChange = vi.fn();
+
+    render(ServiceBuilder, {
+      items: [
+        {
+          id: "item-1",
+          title: "Welcome",
+          pluginType: "custom-slides",
+          contentId: "1",
+          order: 0,
+          themeId: null
+        }
+      ],
+      selectedItemId: "item-1",
+      themes: sharedThemes,
+      onSelectItem: undefined,
+      onMoveItem: undefined,
+      onRemoveItem: undefined,
+      onThemeChange,
+      themeUpdatingItemId: null
+    });
+
+    const select = screen.getByLabelText("Theme selector");
+    await fireEvent.change(select, { target: { value: "2" } });
+
+    expect(onThemeChange).toHaveBeenCalledWith("item-1", "2");
   });
 });

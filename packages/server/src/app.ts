@@ -15,6 +15,7 @@ import { createServiceRoutes } from "./services/routes";
 import { createInMemoryServiceStore, type ServiceStore } from "./services/store";
 import { createLiveEngine, type LiveEngine } from "./live/live-engine";
 import { createLiveRoutes } from "./live/routes";
+import { createInMemoryCustomSlidesStore, type CustomSlidesStore } from "./plugins/custom-slides-store";
 
 const isConnectionType = (value: string | undefined): value is ConnectionType => {
   return value === "display" || value === "control";
@@ -41,6 +42,7 @@ export interface CreateAppOptions {
   pluginManager?: PluginRegistry;
   serviceStore?: ServiceStore;
   liveEngine?: LiveEngine;
+  customSlidesStore?: CustomSlidesStore;
 }
 
 const defaultPlugins = [customSlidesPlugin, songsPlugin, imagesPlugin, mediaPlugin];
@@ -60,6 +62,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
   const themeStore = options.themeStore ?? createInMemoryThemeStore();
 
   const serviceStore = options.serviceStore ?? createInMemoryServiceStore();
+  const customSlidesStore = options.customSlidesStore ?? createInMemoryCustomSlidesStore();
 
   const pluginManager =
     options.pluginManager ??
@@ -73,6 +76,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
     createLiveEngine({
       serviceStore,
       themeStore,
+      customSlidesStore,
       syncEngine
     });
 
@@ -85,7 +89,13 @@ export const createApp = (options: CreateAppOptions = {}) => {
   });
 
   app.route("/api/themes", createThemeRoutes(themeStore));
-  app.route("/api/plugins", createPluginRoutes({ pluginManager }));
+  app.route(
+    "/api/plugins",
+    createPluginRoutes({
+      pluginManager,
+      customSlidesStore
+    })
+  );
   app.route("/api/services", createServiceRoutes({ serviceStore }));
   app.route("/api/live", createLiveRoutes({ liveEngine }));
   app.route("/display", createDisplayRoutes());
@@ -133,6 +143,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
     syncEngine,
     themeStore,
     serviceStore,
+    customSlidesStore,
     liveEngine,
     pluginManager,
     loadDefaultPlugins: () => loadDefaultPlugins(pluginManager)
