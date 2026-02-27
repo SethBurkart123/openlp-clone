@@ -16,7 +16,7 @@ services:
     depends_on: []
 
   control-panel:
-    start: PORT=4101 bun run --filter @worship-presenter/control-panel dev
+    start: cd packages/control-panel && PORT=4101 bun run dev
     stop: lsof -ti :4101 | xargs kill -9 2>/dev/null || true
     healthcheck: curl -sf http://localhost:4101
     port: 4101
