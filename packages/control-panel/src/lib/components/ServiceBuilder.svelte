@@ -8,6 +8,7 @@
     liveItemId?: string | null;
     themes?: ThemeSummary[];
     themeUpdatingItemId?: string | null;
+    removingItemId?: string | null;
     onSelectItem?: (itemId: string) => void;
     onMoveItem?: (itemId: string, direction: "up" | "down") => void;
     onRemoveItem?: (itemId: string) => void;
@@ -20,6 +21,7 @@
     liveItemId = null,
     themes = [],
     themeUpdatingItemId = null,
+    removingItemId = null,
     onSelectItem,
     onMoveItem,
     onRemoveItem,
@@ -79,9 +81,10 @@
                 type="button"
                 class="remove"
                 aria-label={`Remove ${item.title}`}
+                disabled={removingItemId === item.id}
                 onclick={() => onRemoveItem?.(item.id)}
               >
-                Remove
+                {removingItemId === item.id ? "Removing..." : "Remove"}
               </button>
             </div>
           </div>

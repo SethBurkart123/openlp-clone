@@ -49,6 +49,33 @@
     media: ["Intro Video", "Countdown", "Closing Audio"]
   };
 
+  type PendingConfirmationAction =
+    | {
+        type: "remove-service-item";
+        itemId: string;
+        title: string;
+      }
+    | {
+        type: "delete-custom-slides";
+        item: LibraryItemSummary;
+      }
+    | {
+        type: "delete-theme";
+        themeId: string;
+        title: string;
+      };
+
+  interface ServiceItemsSnapshot {
+    items: ServiceItemSummary[];
+    selectedItemId: string | null;
+  }
+
+  interface PendingConfirmationCopy {
+    title: string;
+    message: string;
+    confirmLabel: string;
+  }
+
   let plugins = $state<PluginSummary[]>([]);
   let selectedPluginId = $state<string | null>(null);
   let libraryItemsByPlugin = $state<Record<string, LibraryItemSummary[]>>({});
@@ -78,7 +105,9 @@
 
   let isCreatingService = $state(false);
   let addingContentId = $state<string | null>(null);
+  let removingServiceItemId = $state<string | null>(null);
   let serviceMessage = $state<string | null>(null);
+  let pendingConfirmationAction = $state<PendingConfirmationAction | null>(null);
 
   let contentTitleById = $state<Record<string, string>>({});
 
@@ -114,6 +143,36 @@
     return url.toString();
   });
   const isConnected = $derived.by(() => connectionStatus === "connected");
+
+  const pendingConfirmationCopy = $derived.by<PendingConfirmationCopy | null>(() => {
+    if (!pendingConfirmationAction) {
+      return null;
+    }
+
+    if (pendingConfirmationAction.type === "remove-service-item") {
+      return {
+        title: "Confirm service item removal",
+        message: `Remove "${pendingConfirmationAction.title}" from this service?`,
+        confirmLabel: "Remove"
+      };
+    }
+
+    if (pendingConfirmationAction.type === "delete-custom-slides") {
+      return {
+        title: "Confirm custom slide deletion",
+        message: `Delete "${pendingConfirmationAction.item.title}"? This cannot be undone.`,
+        confirmLabel: "Delete"
+      };
+    }
+
+    return {
+      title: "Confirm theme deletion",
+      message: `Delete "${pendingConfirmationAction.title}"? This cannot be undone.`,
+      confirmLabel: "Delete"
+    };
+  });
+
+  const pendingConfirmationOpen = $derived.by(() => pendingConfirmationCopy !== null);
 
   const themeManagerState = $derived.by(
     (): ThemeManagerState => ({
@@ -687,18 +746,7 @@
     }
   };
 
-  const deleteTheme = async (themeId: string) => {
-    if (themeManagerSaving) {
-      return;
-    }
-
-    const existing = themes.find((theme) => theme.id === themeId);
-    const label = existing?.name ?? "this theme";
-
-    if (!window.confirm(`Delete \"${label}\"? This cannot be undone.`)) {
-      return;
-    }
-
+  const confirmDeleteTheme = async (themeId: string, label: string) => {
     themeManagerDeletingThemeId = themeId;
     themeManagerErrorMessage = null;
 
@@ -731,6 +779,21 @@
     } finally {
       themeManagerDeletingThemeId = null;
     }
+  };
+
+  const deleteTheme = (themeId: string) => {
+    if (themeManagerSaving || themeManagerDeletingThemeId) {
+      return;
+    }
+
+    const existing = themes.find((theme) => theme.id === themeId);
+    const label = existing?.name ?? "this theme";
+
+    pendingConfirmationAction = {
+      type: "delete-theme",
+      themeId,
+      title: label
+    };
   };
 
   const fetchLatestServiceSummary = async (): Promise<ServiceSummary | null> => {
@@ -1023,8 +1086,24 @@
     }
   };
 
-  const removeServiceItem = async (itemId: string) => {
-    if (!currentService) {
+  const createServiceItemsSnapshot = (): ServiceItemsSnapshot => ({
+    items: serviceItems.map((item) => ({ ...item })),
+    selectedItemId: selectedServiceItemId
+  });
+
+  const applyServiceItemsSnapshot = (snapshot: ServiceItemsSnapshot) => {
+    serviceItems = snapshot.items;
+
+    if (snapshot.selectedItemId && snapshot.items.some((item) => item.id === snapshot.selectedItemId)) {
+      selectedServiceItemId = snapshot.selectedItemId;
+      return;
+    }
+
+    selectedServiceItemId = snapshot.items[0]?.id ?? null;
+  };
+
+  const removeServiceItem = (itemId: string) => {
+    if (removingServiceItemId) {
       return;
     }
 
@@ -1034,12 +1113,31 @@
       return;
     }
 
-    if (!window.confirm(`Remove \"${item.title}\" from this service?`)) {
+    pendingConfirmationAction = {
+      type: "remove-service-item",
+      itemId,
+      title: item.title
+    };
+  };
+
+  const confirmRemoveServiceItem = async (itemId: string, title: string) => {
+    const activeServiceId = currentService?.id;
+
+    if (!activeServiceId) {
       return;
     }
 
+    removingServiceItemId = itemId;
+    const previousSnapshot = createServiceItemsSnapshot();
+
+    serviceItems = previousSnapshot.items.filter((item) => item.id !== itemId);
+
+    if (selectedServiceItemId === itemId) {
+      selectedServiceItemId = serviceItems[0]?.id ?? null;
+    }
+
     try {
-      const response = await fetch(`${servicesEndpoint}/${currentService.id}/items/${itemId}`, {
+      const response = await fetch(`${servicesEndpoint}/${activeServiceId}/items/${itemId}`, {
         method: "DELETE",
         headers: {
           accept: "application/json"
@@ -1051,10 +1149,13 @@
         throw new Error(errorMessage);
       }
 
-      await loadService(currentService.id);
-      serviceMessage = `Removed ${item.title}.`;
+      await loadService(activeServiceId);
+      serviceMessage = `Removed ${title}.`;
     } catch (error) {
+      applyServiceItemsSnapshot(previousSnapshot);
       serviceMessage = error instanceof Error ? error.message : "Could not remove this service item.";
+    } finally {
+      removingServiceItemId = null;
     }
   };
 
@@ -1326,11 +1427,7 @@
     }
   };
 
-  const deleteCustomSlidesSet = async (item: LibraryItemSummary) => {
-    if (!window.confirm(`Delete \"${item.title}\"? This cannot be undone.`)) {
-      return;
-    }
-
+  const confirmDeleteCustomSlidesSet = async (item: LibraryItemSummary) => {
     deletingCustomSlidesId = item.id;
     const previousCustomSlidesItems = removeCustomSlidesLibraryItem(item.id);
 
@@ -1369,6 +1466,43 @@
     } finally {
       deletingCustomSlidesId = null;
     }
+  };
+
+  const deleteCustomSlidesSet = (item: LibraryItemSummary) => {
+    if (deletingCustomSlidesId) {
+      return;
+    }
+
+    pendingConfirmationAction = {
+      type: "delete-custom-slides",
+      item
+    };
+  };
+
+  const dismissPendingConfirmation = () => {
+    pendingConfirmationAction = null;
+  };
+
+  const confirmPendingAction = async () => {
+    const pendingAction = pendingConfirmationAction;
+
+    if (!pendingAction) {
+      return;
+    }
+
+    pendingConfirmationAction = null;
+
+    if (pendingAction.type === "remove-service-item") {
+      await confirmRemoveServiceItem(pendingAction.itemId, pendingAction.title);
+      return;
+    }
+
+    if (pendingAction.type === "delete-custom-slides") {
+      await confirmDeleteCustomSlidesSet(pendingAction.item);
+      return;
+    }
+
+    await confirmDeleteTheme(pendingAction.themeId, pendingAction.title);
   };
 
   const loadPlugins = async () => {
@@ -1444,7 +1578,7 @@
 
 
   $effect(() => {
-    if (customSlidesEditorOpen || themeManagerOpen) {
+    if (customSlidesEditorOpen || themeManagerOpen || pendingConfirmationOpen) {
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -1551,6 +1685,33 @@
 <div class="shell">
   <TopNav connectionStatus={connectionStatus} onOpenSettings={openThemeManager} />
 
+  {#if pendingConfirmationCopy}
+    <div
+      class="confirm-overlay"
+      role="presentation"
+      tabindex="-1"
+      onkeydown={(event) => {
+        if (event.key === "Escape") {
+          dismissPendingConfirmation();
+        }
+      }}
+      onclick={(event) => {
+        if (event.currentTarget === event.target) {
+          dismissPendingConfirmation();
+        }
+      }}
+    >
+      <div class="confirm-dialog" role="dialog" aria-modal="true" aria-label={pendingConfirmationCopy.title}>
+        <h2>{pendingConfirmationCopy.title}</h2>
+        <p>{pendingConfirmationCopy.message}</p>
+        <div class="confirm-actions">
+          <button type="button" class="cancel" onclick={dismissPendingConfirmation}>Cancel</button>
+          <button type="button" class="confirm" onclick={confirmPendingAction}>{pendingConfirmationCopy.confirmLabel}</button>
+        </div>
+      </div>
+    </div>
+  {/if}
+
   {#if themeManagerOpen}
     <div
       class="theme-manager-overlay"
@@ -1652,6 +1813,7 @@
         liveItemId={liveState.currentItemId ?? null}
         {themes}
         {themeUpdatingItemId}
+        removingItemId={removingServiceItemId}
         onSelectItem={handleSelectServiceItem}
         onMoveItem={moveServiceItem}
         onRemoveItem={removeServiceItem}
@@ -1693,6 +1855,7 @@
     background: linear-gradient(180deg, #020617 0%, #0b1022 100%);
   }
 
+  .confirm-overlay,
   .theme-manager-overlay,
   .editor-overlay {
     position: fixed;
@@ -1701,6 +1864,59 @@
     display: grid;
     place-items: center;
     padding: 1rem;
+  }
+
+  .confirm-overlay {
+    z-index: 40;
+  }
+
+  .confirm-dialog {
+    width: min(460px, 100%);
+    border: 1px solid #334155;
+    border-radius: 0.75rem;
+    background: #0f172a;
+    box-shadow: 0 24px 48px rgba(2, 6, 23, 0.45);
+    padding: 1rem;
+  }
+
+  .confirm-dialog h2 {
+    margin: 0;
+    font-size: 0.95rem;
+    color: #f8fafc;
+  }
+
+  .confirm-dialog p {
+    margin: 0.7rem 0 0;
+    color: #cbd5e1;
+    font-size: 0.86rem;
+  }
+
+  .confirm-actions {
+    margin-top: 0.9rem;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.45rem;
+  }
+
+  .confirm-actions button {
+    border-radius: 0.45rem;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.35rem 0.62rem;
+    cursor: pointer;
+  }
+
+  .confirm-actions button.cancel {
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #e2e8f0;
+  }
+
+  .confirm-actions button.confirm {
+    border: 1px solid #7f1d1d;
+    background: #991b1b;
+    color: #fee2e2;
   }
 
   .theme-manager-overlay {
