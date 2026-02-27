@@ -1,11 +1,11 @@
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
+import type { ResolvedSlide } from "@worship-presenter/core";
+import type { PluginManager } from "../plugin-manager";
 import type { CustomSlidesStore } from "../plugins/custom-slides-store";
 import type { SongsStore } from "../plugins/songs-store";
 import type { ServiceItemRecord, ServiceStore, ServiceWithItems } from "./store";
 import type { ThemeStore } from "../themes/store";
-
-const knownPluginTypes = new Set(["custom-slides", "songs"]);
 
 const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null;
@@ -196,10 +196,16 @@ export interface ServiceLoadResult {
 
 export class ServicePersistenceValidationError extends Error {}
 
+interface PluginResolverRegistry {
+  getSlideResolver(typeId: string): ReturnType<PluginManager["getSlideResolver"]>;
+  resolveSlides(request: Parameters<PluginManager["resolveSlides"]>[0]): ReturnType<PluginManager["resolveSlides"]>;
+}
+
 export interface ServicePersistenceManagerOptions {
   serviceStore: ServiceStore;
   customSlidesStore?: Pick<CustomSlidesStore, "getSlideSetById"> | undefined;
   songsStore?: Pick<SongsStore, "getSongById"> | undefined;
+  pluginManager?: PluginResolverRegistry | undefined;
   themeStore?: Pick<ThemeStore, "getThemeById"> | undefined;
   servicesDirectory: string;
 }
@@ -208,12 +214,14 @@ interface PluginContentSnapshot {
   exists: boolean;
   title: string | null;
   metadata: unknown;
+  canResolve: boolean;
 }
 
 export class ServicePersistenceManager {
   private readonly serviceStore: ServiceStore;
   private readonly customSlidesStore: Pick<CustomSlidesStore, "getSlideSetById"> | undefined;
   private readonly songsStore: Pick<SongsStore, "getSongById"> | undefined;
+  private readonly pluginManager: PluginResolverRegistry | undefined;
   private readonly themeStore: Pick<ThemeStore, "getThemeById"> | undefined;
   private readonly servicesDirectory: string;
 
@@ -221,6 +229,7 @@ export class ServicePersistenceManager {
     this.serviceStore = options.serviceStore;
     this.customSlidesStore = options.customSlidesStore;
     this.songsStore = options.songsStore;
+    this.pluginManager = options.pluginManager;
     this.themeStore = options.themeStore;
     this.servicesDirectory = resolve(options.servicesDirectory);
   }
@@ -552,7 +561,7 @@ export class ServicePersistenceManager {
     const snapshot = await this.resolveContentSnapshot(item.pluginType, item.contentId);
     const warnings: string[] = [];
 
-    if (!snapshot.exists) {
+    if (snapshot.canResolve && !snapshot.exists) {
       warnings.push("missing-content");
     }
 
@@ -580,7 +589,7 @@ export class ServicePersistenceManager {
     const snapshot = await this.resolveContentSnapshot(item.pluginType, item.contentId);
     const warnings: string[] = [];
 
-    if (!snapshot.exists) {
+    if (snapshot.canResolve && !snapshot.exists) {
       warnings.push("missing-content");
     }
 
@@ -638,6 +647,8 @@ export class ServicePersistenceManager {
   }
 
   private async resolveContentSnapshot(pluginType: string, contentId: string): Promise<PluginContentSnapshot> {
+    const hasResolver = this.pluginManager?.getSlideResolver(pluginType) !== undefined;
+
     if (pluginType === "custom-slides" && this.customSlidesStore) {
       const parsedId = parseCustomSlidesId(contentId);
 
@@ -645,7 +656,8 @@ export class ServicePersistenceManager {
         return {
           exists: false,
           title: null,
-          metadata: null
+          metadata: null,
+          canResolve: true
         };
       }
 
@@ -655,7 +667,8 @@ export class ServicePersistenceManager {
         return {
           exists: false,
           title: null,
-          metadata: null
+          metadata: null,
+          canResolve: true
         };
       }
 
@@ -673,7 +686,8 @@ export class ServicePersistenceManager {
               text: slide.text,
               order: slide.order
             }))
-        }
+        },
+        canResolve: true
       };
     }
 
@@ -684,7 +698,8 @@ export class ServicePersistenceManager {
         return {
           exists: false,
           title: null,
-          metadata: null
+          metadata: null,
+          canResolve: true
         };
       }
 
@@ -694,7 +709,8 @@ export class ServicePersistenceManager {
         return {
           exists: false,
           title: null,
-          metadata: null
+          metadata: null,
+          canResolve: true
         };
       }
 
@@ -717,22 +733,83 @@ export class ServicePersistenceManager {
               lyrics: section.lyrics,
               order: section.order
             }))
-        }
+        },
+        canResolve: true
       };
     }
 
-    if (knownPluginTypes.has(pluginType)) {
+    let resolvedSlides: ResolvedSlide[] | null = null;
+
+    if (hasResolver && this.pluginManager) {
+      try {
+        resolvedSlides = await this.pluginManager.resolveSlides({
+          serviceId: "persistence-snapshot",
+          serviceItemId: "0",
+          pluginType,
+          contentId,
+          themeId: null
+        });
+      } catch {
+        resolvedSlides = null;
+      }
+
+      if (!Array.isArray(resolvedSlides) || resolvedSlides.length === 0) {
+        return {
+          exists: false,
+          title: null,
+          metadata: null,
+          canResolve: true
+        };
+      }
+
+      const metadata = this.toResolverMetadata(pluginType, contentId, resolvedSlides);
+      const resolvedTitle = inferTitleFromMetadata(metadata) ?? this.inferTitleFromResolvedSlides(resolvedSlides);
+
       return {
-        exists: false,
-        title: null,
-        metadata: null
+        exists: true,
+        title: resolvedTitle,
+        metadata,
+        canResolve: true
       };
     }
 
     return {
       exists: true,
-      title: inferTitleFromMetadata(null) ?? buildFallbackTitle(pluginType, contentId),
-      metadata: null
+      title: buildFallbackTitle(pluginType, contentId),
+      metadata: null,
+      canResolve: false
+    };
+  }
+
+  private inferTitleFromResolvedSlides(resolvedSlides: ResolvedSlide[]): string | null {
+    for (const slide of resolvedSlides) {
+      const title = readString(slide.title);
+
+      if (title) {
+        return title;
+      }
+
+      const contentTitle = isObjectRecord(slide.content) ? readString(slide.content.title) : null;
+
+      if (contentTitle) {
+        return contentTitle;
+      }
+    }
+
+    return null;
+  }
+
+  private toResolverMetadata(pluginType: string, contentId: string, resolvedSlides: ResolvedSlide[]): unknown {
+    return {
+      pluginType,
+      contentId,
+      slideCount: resolvedSlides.length,
+      slides: resolvedSlides.map((slide, index) => ({
+        id: readString(slide.id) ?? `${pluginType}:${contentId}:${index}`,
+        title: readString(slide.title),
+        text: readString(slide.text),
+        content: ensureSerializableMetadata(slide.content)
+      }))
     };
   }
 

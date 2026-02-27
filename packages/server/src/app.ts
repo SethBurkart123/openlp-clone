@@ -42,6 +42,7 @@ interface PluginRegistry {
   hasPlugin(pluginName: string): boolean;
   loadPlugins(plugins: Plugin[]): Promise<void>;
   getPlugins: PluginManager["getPlugins"];
+  getSlideResolver: PluginManager["getSlideResolver"];
   resolveSlides: PluginManager["resolveSlides"];
 }
 
@@ -116,6 +117,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
       serviceStore,
       customSlidesStore,
       songsStore,
+      pluginManager,
       themeStore,
       servicesDirectory: options.servicesDirectory
     })

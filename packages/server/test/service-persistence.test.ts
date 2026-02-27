@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { Plugin } from "@worship-presenter/core";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,8 +8,9 @@ import { closeDatabaseConnection } from "../src/db/client";
 import { initializeDatabase } from "../src/db/migrate";
 import { createCustomSlidesStore } from "../src/plugins/custom-slides-store";
 import { createSongsStore } from "../src/plugins/songs-store";
+import { PluginManager } from "../src/plugin-manager";
 import { createServiceStore } from "../src/services/store";
-import { createThemeStore } from "../src/themes/store";
+import { createThemeEngine, createThemeStore } from "../src/themes/store";
 
 interface TestArtifact {
   dir: string;
@@ -17,7 +19,11 @@ interface TestArtifact {
 
 const testArtifacts: TestArtifact[] = [];
 
-const createPersistenceApp = async () => {
+interface PersistenceTestOptions {
+  registerResolverPlugins?: boolean;
+}
+
+const createPersistenceApp = async (options: PersistenceTestOptions = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "wp-service-persistence-"));
   const dbPath = join(dir, "app.sqlite");
   const servicesDirectory = join(dir, "services");
@@ -29,13 +35,52 @@ const createPersistenceApp = async () => {
   const customSlidesStore = createCustomSlidesStore(connection.db);
   const songsStore = createSongsStore(connection.db);
 
-  const { app } = createApp({
+  const pluginManager = new PluginManager({
+    db: connection.db,
+    themeEngine: createThemeEngine(themeStore)
+  });
+
+  if (options.registerResolverPlugins !== false) {
+    const resolverPlugin: Plugin = {
+      name: "test-persistence-resolvers",
+      version: "1.0.0",
+      initialize(context) {
+        context.registerSlideResolver("images", async (request) => {
+          if (request.contentId === "image-missing") {
+            return [];
+          }
+
+          return [
+            {
+              id: `images:${request.contentId}:0`,
+              title: `Image ${request.contentId}`,
+              text: `Image ${request.contentId}`,
+              content: {
+                title: `Image ${request.contentId}`,
+                kind: "image"
+              }
+            }
+          ];
+        });
+      },
+      destroy() {
+        // no-op for tests
+      }
+    };
+
+    await pluginManager.registerPlugin(resolverPlugin);
+  }
+
+  const { app, loadDefaultPlugins } = createApp({
     themeStore,
     serviceStore,
     customSlidesStore,
     songsStore,
+    pluginManager,
     servicesDirectory
   });
+
+  await loadDefaultPlugins();
 
   testArtifacts.push({
     dir,
@@ -237,24 +282,30 @@ describe("service persistence routes", () => {
     expect(preview.preview.items.every((item) => item.hasWarning === false)).toBe(true);
   });
 
-  test("POST /api/services/load marks missing content with warnings", async () => {
-    const { app } = await createPersistenceApp();
+  test("POST /api/services/load treats plugin types without resolvers as pass-through references", async () => {
+    const { app } = await createPersistenceApp({ registerResolverPlugins: false });
     const seeded = await seedMixedService(app);
+
+    await app.request(`/api/services/${seeded.serviceId}/items`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        pluginType: "media",
+        contentId: "media-clip-001",
+        themeId: null
+      })
+    });
 
     await app.request(`/api/services/${seeded.serviceId}/save`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ fileName: "missing-content-service" })
-    });
-
-    await app.request(`/api/plugins/custom-slides/${seeded.customSlidesId}`, {
-      method: "DELETE"
+      body: JSON.stringify({ fileName: "pass-through-unresolvable" })
     });
 
     const previewResponse = await app.request("/api/services/load", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ fileName: "missing-content-service.json", dryRun: true })
+      body: JSON.stringify({ fileName: "pass-through-unresolvable.json", dryRun: true })
     });
 
     expect(previewResponse.status).toBe(200);
@@ -262,16 +313,71 @@ describe("service persistence routes", () => {
     const previewBody = (await previewResponse.json()) as {
       preview: {
         warningCount: number;
-        items: Array<{ pluginType: string; hasWarning: boolean; warnings: string[] }>;
+        items: Array<{
+          pluginType: string;
+          contentId: string;
+          hasWarning: boolean;
+          warnings: string[];
+        }>;
       };
     };
 
-    expect(previewBody.preview.warningCount).toBeGreaterThanOrEqual(1);
-    const customSlidesItem = previewBody.preview.items.find((item) => item.pluginType === "custom-slides");
+    const mediaItem = previewBody.preview.items.find((item) => item.pluginType === "media");
 
-    expect(customSlidesItem).toBeDefined();
-    expect(customSlidesItem?.hasWarning).toBe(true);
-    expect(customSlidesItem?.warnings).toContain("missing-content");
+    expect(mediaItem).toBeDefined();
+    expect(mediaItem?.contentId).toBe("media-clip-001");
+    expect(mediaItem?.hasWarning).toBe(false);
+    expect(mediaItem?.warnings).toEqual([]);
+    expect(previewBody.preview.warningCount).toBe(0);
+  });
+
+  test("POST /api/services/load marks missing content only when a resolver exists", async () => {
+    const { app } = await createPersistenceApp();
+    const seeded = await seedMixedService(app);
+
+    await app.request(`/api/services/${seeded.serviceId}/items`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        pluginType: "images",
+        contentId: "image-missing",
+        themeId: null
+      })
+    });
+
+    await app.request(`/api/services/${seeded.serviceId}/save`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ fileName: "missing-resolver-content" })
+    });
+
+    const previewResponse = await app.request("/api/services/load", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ fileName: "missing-resolver-content.json", dryRun: true })
+    });
+
+    expect(previewResponse.status).toBe(200);
+
+    const previewBody = (await previewResponse.json()) as {
+      preview: {
+        warningCount: number;
+        items: Array<{
+          pluginType: string;
+          contentId: string;
+          hasWarning: boolean;
+          warnings: string[];
+        }>;
+      };
+    };
+
+    const imageItem = previewBody.preview.items.find((item) => item.pluginType === "images");
+
+    expect(imageItem).toBeDefined();
+    expect(imageItem?.contentId).toBe("image-missing");
+    expect(imageItem?.hasWarning).toBe(true);
+    expect(imageItem?.warnings).toContain("missing-content");
+    expect(previewBody.preview.warningCount).toBe(1);
   });
 
   test("POST /api/services/load creates a new service preserving order and theme assignments", async () => {

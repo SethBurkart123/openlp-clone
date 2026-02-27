@@ -2,6 +2,7 @@ import { join, resolve } from "node:path";
 import { Hono } from "hono";
 import type { CustomSlidesStore } from "../plugins/custom-slides-store";
 import type { SongsStore } from "../plugins/songs-store";
+import type { PluginManager } from "../plugin-manager";
 import type { ThemeStore } from "../themes/store";
 import {
   ServicePersistenceManager,
@@ -176,10 +177,16 @@ const toSavedServiceSummary = (summary: SavedServiceFileSummary) => ({
   itemCount: summary.itemCount
 });
 
+interface ServicePersistencePluginRegistry {
+  getSlideResolver(typeId: string): ReturnType<PluginManager["getSlideResolver"]>;
+  resolveSlides(request: Parameters<PluginManager["resolveSlides"]>[0]): ReturnType<PluginManager["resolveSlides"]>;
+}
+
 export interface CreateServiceRoutesOptions {
   serviceStore: ServiceStore;
   customSlidesStore?: Pick<CustomSlidesStore, "getSlideSetById"> | undefined;
   songsStore?: Pick<SongsStore, "getSongById"> | undefined;
+  pluginManager?: ServicePersistencePluginRegistry | undefined;
   themeStore?: Pick<ThemeStore, "getThemeById"> | undefined;
   servicesDirectory?: string | undefined;
 }
@@ -191,6 +198,7 @@ export const createServiceRoutes = (options: CreateServiceRoutesOptions): Hono =
     serviceStore: options.serviceStore,
     customSlidesStore: options.customSlidesStore,
     songsStore: options.songsStore,
+    pluginManager: options.pluginManager,
     themeStore: options.themeStore,
     servicesDirectory
   });
