@@ -1,0 +1,43 @@
+{
+  "flowId": "rerun-round3-removals",
+  "milestone": "core-platform",
+  "assertions": [
+    {
+      "id": "VAL-SVC-003",
+      "status": "pass",
+      "reason": "Created namespaced service items (utv-r3-g1-svc-keep and utv-r3-g1-svc-drop), triggered Remove on utv-r3-g1-svc-drop, confirmed via in-app confirmation dialog, and verified the removed item no longer appeared in the service builder while utv-r3-g1-svc-keep remained.",
+      "evidence": [
+        "evidence/rerun-round3-removals/VAL-SVC-003-before-remove-rerun.png",
+        "evidence/rerun-round3-removals/VAL-SVC-003-after-remove-rerun.png",
+        "Observed in-app confirmation dialog with Cancel and Remove actions before confirming removal",
+        "Console errors: none"
+      ]
+    },
+    {
+      "id": "VAL-CSLIDE-003",
+      "status": "pass",
+      "reason": "Created namespaced custom slide set utv-r3-g1-delete-target, initiated Delete from library, confirmed in in-app confirmation dialog, and verified the set disappeared from the Custom Slides library list.",
+      "evidence": [
+        "evidence/rerun-round3-removals/VAL-CSLIDE-003-library-before-delete-rerun.png",
+        "evidence/rerun-round3-removals/VAL-CSLIDE-003-confirm-delete-modal-rerun.png",
+        "evidence/rerun-round3-removals/VAL-CSLIDE-003-library-after-delete-rerun.png",
+        "UI toast/notice observed: 'Deleted utv-r3-g1-delete-target.'",
+        "Console errors: none"
+      ]
+    }
+  ],
+  "toolsUsed": [
+    "agent-browser"
+  ],
+  "frictions": [
+    {
+      "description": "During an initial VAL-SVC-003 attempt, the browser session context unexpectedly switched to about:blank before evidence capture completed.",
+      "resolved": true,
+      "resolution": "Re-opened http://localhost:4101 in the same session and reran VAL-SVC-003 end-to-end. Before retry confirmation: two service items were visible (utv-r3-g1-svc-keep, utv-r3-g1-svc-drop). After retry confirmation: only utv-r3-g1-svc-keep remained.",
+      "affectedAssertions": [
+        "VAL-SVC-003"
+      ]
+    }
+  ],
+  "blockers": []
+}

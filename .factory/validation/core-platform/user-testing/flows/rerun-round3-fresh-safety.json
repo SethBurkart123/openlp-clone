@@ -1,0 +1,32 @@
+{
+  "flowId": "rerun-round3-fresh-safety",
+  "milestone": "core-platform",
+  "assertions": [
+    {
+      "id": "VAL-CROSS-007",
+      "status": "blocked",
+      "reason": "Strict first-run empty-state conditions (no content/services/themes) could not be safely established without destructive cleanup of shared, non-namespaced data. Non-destructive rerun checks passed: control panel and display loaded without errors; live controls (Go Live/Previous/Next/Blank) were disabled in the current empty-service context.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-round3-fresh-safety/VAL-CROSS-007-control-panel-state.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/core-platform/user-testing/evidence/rerun-round3-fresh-safety/VAL-CROSS-007-display-state.png",
+        "console-errors:none (agent-browser errors --json returned [] on control panel and display)",
+        "ui-observation:control panel library contained existing shared records, so environment is not fresh",
+        "ui-observation:live controls disabled (Go Live=false, Previous=false, Next=false, Blank=false)",
+        "display-observation:idle/ready state text 'WORSHIP PRESENTER READY' and 'CONNECTED' on /display"
+      ]
+    }
+  ],
+  "toolsUsed": [
+    "agent-browser"
+  ],
+  "frictions": [],
+  "blockers": [
+    {
+      "description": "Cannot safely enforce strict fresh-app state in shared environment without deleting non-namespaced existing content/services/themes, which is prohibited by non-destructive isolation constraints.",
+      "affectedAssertions": [
+        "VAL-CROSS-007"
+      ],
+      "quickFixAttempted": "Performed non-destructive validation only: confirmed control panel/display load, checked console errors, verified live controls are disabled/no-op in current empty-service context."
+    }
+  ]
+}
