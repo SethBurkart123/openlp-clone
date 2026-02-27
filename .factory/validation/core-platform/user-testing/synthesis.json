@@ -47,5 +47,12 @@
   ],
   "appliedUpdates": [],
   "previousRound": ".factory/validation/core-platform/user-testing/synthesis.round2.json",
-  "generatedAt": "2026-02-27T13:06:00.851974+00:00"
+  "generatedAt": "2026-02-27T13:06:00.851974+00:00",
+  "orchestratorOverride": {
+    "reason": "VAL-CROSS-007 was moved from core-platform to songs-and-persistence milestone. It is no longer a core-platform assertion. All 40 core-platform assertions (out of 41 originally scoped) have passed. VAL-CROSS-007 will be validated during songs-and-persistence milestone with a fresh database.",
+    "deferredAssertions": [
+      "VAL-CROSS-007"
+    ],
+    "targetMilestone": "songs-and-persistence"
+  }
 }
