@@ -1,7 +1,7 @@
 {
   "milestone": "multi-screen",
-  "round": 1,
-  "status": "fail",
+  "round": 2,
+  "status": "pass",
   "validatorsRun": {
     "test": {
       "passed": true,
@@ -20,39 +20,27 @@
     }
   },
   "reviewsSummary": {
-    "total": 2,
+    "total": 1,
     "passed": 1,
-    "failed": 1,
-    "failedFeatures": [
-      "screen-management"
-    ]
+    "failed": 0,
+    "failedFeatures": []
   },
-  "blockingIssues": [
-    {
-      "featureId": "screen-management",
-      "severity": "blocking",
-      "description": "On display connect, the sync engine emits display:connect only to the connecting display socket instead of broadcasting to control clients, so the screen management UI cannot auto-discover newly connected displays."
-    },
-    {
-      "featureId": "screen-management",
-      "severity": "blocking",
-      "description": "On display disconnect, the sync engine emits display:disconnect only on the display topic rather than to control clients, so the control panel may fail to transition screens to offline until a manual refresh."
-    }
-  ],
+  "blockingIssues": [],
   "appliedUpdates": [],
   "suggestedGuidanceUpdates": [
     {
       "target": "feature-worker skill",
-      "suggestion": "Require at least one real end-to-end verification of websocket lifecycle events in the operator UI for realtime screen-management features, rather than relying solely on unit tests that inject synthetic events.",
-      "evidence": "Both multi-screen feature reviews flagged verification gaps: control-panel tests injected display lifecycle events directly while server fanout behavior was not validated end-to-end, allowing a control-topic routing defect to pass implementation review.",
+      "suggestion": "Clarify when strict tests-first sequencing is required versus acceptable fix-first-then-regression-test flow for narrowly scoped bug-fix features.",
+      "evidence": "Fix feature review for fix-multi-screen-scrutiny-issues reported followedProcedure=false solely due to SKILL step 4 (TDD ordering) while still adding focused regression tests and passing full validators.",
       "isSystemic": true
-    }
-  ],
-  "rejectedObservations": [
+    },
     {
-      "observation": "Manual-verification gap in feature-worker runs for this milestone.",
-      "reason": "duplicate"
+      "target": "AGENTS.md",
+      "suggestion": "When defining fix features, explicitly verify each issue is still open on current HEAD and mark already-resolved items as verification-only to avoid stale fix scope.",
+      "evidence": "Multi-screen fix scope included unknown-template-ID rejection that had already been implemented in the earlier view-templates commit, creating ambiguous ownership during rerun review.",
+      "isSystemic": false
     }
   ],
-  "previousRound": null
+  "rejectedObservations": [],
+  "previousRound": ".factory/validation/multi-screen/scrutiny/synthesis.round-1.json"
 }
