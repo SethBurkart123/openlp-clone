@@ -83,6 +83,37 @@ describe("ScreenManagementPanel", () => {
     expect(screen.getByText("Stage Monitor description")).toBeInTheDocument();
   });
 
+
+  test("sanitizes unsafe template preview markup before rendering", () => {
+    render(ScreenManagementPanel, {
+      props: {
+        screens: [sampleScreens[0]!],
+        templates: [
+          {
+            id: "main-projector",
+            label: "Main Projector",
+            previewHtml:
+              '<img src="x" onerror="window.__xss = true"><script>window.__xss = true</script><a href="javascript:alert(1)" target="_blank">Unsafe</a><div data-safe="yes">Safe</div>'
+          }
+        ]
+      }
+    });
+
+    const preview = screen.getByLabelText("Template preview for Main Projector");
+
+    expect(preview.querySelector("script")).toBeNull();
+
+    const img = preview.querySelector("img");
+    expect(img).toBeNull();
+
+    const link = preview.querySelector("a");
+    expect(link).toBeNull();
+
+    const safeNode = preview.querySelector("div[data-safe='yes']");
+    expect(safeNode).not.toBeNull();
+    expect(preview.innerHTML.toLowerCase()).not.toContain("javascript:");
+  });
+
   test("does not invoke rename callback for unchanged or blank names", async () => {
     const onRename = vi.fn();
 

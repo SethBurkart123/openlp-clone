@@ -201,6 +201,52 @@ describe("WebSocket sync engine", () => {
     expect(controlTransition).toBeUndefined();
   });
 
+  test("broadcasts display:connect to control topic subscribers when a display connects", () => {
+    const engine = new WebSocketSyncEngine();
+    const controlSocket = new MockSocket();
+
+    engine.handleOpen(controlSocket, { connectionType: "control", requestedClientId: "control-1" });
+    controlSocket.messages.length = 0;
+
+    const displaySocket = new MockSocket();
+    engine.handleOpen(displaySocket, { connectionType: "display", requestedClientId: "display-lobby" });
+
+    const controlConnect = findMessage(controlSocket, "display:connect");
+    expect(controlConnect?.payload).toMatchObject({
+      clientId: "display-lobby",
+      connectionType: "display",
+      reconnected: false,
+      screen: {
+        screenId: "display-lobby",
+        connectionStatus: "online"
+      }
+    });
+  });
+
+  test("broadcasts display:disconnect to control topic subscribers when a display disconnects", () => {
+    const engine = new WebSocketSyncEngine();
+    const controlSocket = new MockSocket();
+
+    engine.handleOpen(controlSocket, { connectionType: "control", requestedClientId: "control-1" });
+    controlSocket.messages.length = 0;
+
+    const displaySocket = new MockSocket();
+    engine.handleOpen(displaySocket, { connectionType: "display", requestedClientId: "display-balcony" });
+    controlSocket.messages.length = 0;
+
+    engine.handleClose(displaySocket);
+
+    const controlDisconnect = findMessage(controlSocket, "display:disconnect");
+    expect(controlDisconnect?.payload).toMatchObject({
+      clientId: "display-balcony",
+      connectionType: "display",
+      screen: {
+        screenId: "display-balcony",
+        connectionStatus: "offline"
+      }
+    });
+  });
+
   test("hydrates late-joining displays with current live state immediately", () => {
     const engine = new WebSocketSyncEngine();
     const existingDisplay = new MockSocket();

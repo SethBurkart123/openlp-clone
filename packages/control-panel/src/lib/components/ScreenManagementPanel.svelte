@@ -56,6 +56,121 @@
     return templates.find((template) => template.id === templateId);
   };
 
+  const allowedPreviewTags = new Set([
+    "div",
+    "span",
+    "p",
+    "strong",
+    "em",
+    "b",
+    "i",
+    "u",
+    "small",
+    "br",
+    "ul",
+    "ol",
+    "li",
+    "code",
+    "pre"
+  ]);
+
+  const allowedPreviewAttributes = new Set(["class", "title", "role", "href", "src", "alt", "target", "rel"]);
+  const uriAttributes = new Set(["href", "src"]);
+
+  const escapeHtml = (value: string): string => {
+    return value
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+  };
+
+  const isSafeUriValue = (value: string): boolean => {
+    const normalized = value.trim().toLowerCase();
+
+    if (normalized.length === 0) {
+      return true;
+    }
+
+    return !(normalized.startsWith("javascript:") || normalized.startsWith("vbscript:") || normalized.startsWith("data:"));
+  };
+
+  const sanitizeTemplatePreviewHtml = (value: string | undefined): string => {
+    if (!value) {
+      return "";
+    }
+
+    if (typeof DOMParser === "undefined") {
+      return escapeHtml(value);
+    }
+
+    const parser = new DOMParser();
+    const document = parser.parseFromString(`<div>${value}</div>`, "text/html");
+    const root = document.body.firstElementChild;
+
+    if (!root) {
+      return "";
+    }
+
+    const sanitizeNode = (node: Node) => {
+      for (const child of [...node.childNodes]) {
+        if (child.nodeType === Node.COMMENT_NODE) {
+          node.removeChild(child);
+          continue;
+        }
+
+        if (child.nodeType !== Node.ELEMENT_NODE) {
+          continue;
+        }
+
+        const element = child as HTMLElement;
+        const tagName = element.tagName.toLowerCase();
+
+        if (!allowedPreviewTags.has(tagName)) {
+          const replacement = document.createTextNode(element.textContent ?? "");
+          node.replaceChild(replacement, element);
+          continue;
+        }
+
+        for (const attribute of [...element.attributes]) {
+          const attributeName = attribute.name.toLowerCase();
+
+          if (attributeName.startsWith("on") || attributeName === "style" || attributeName === "srcdoc") {
+            element.removeAttribute(attribute.name);
+            continue;
+          }
+
+          if (uriAttributes.has(attributeName) && !isSafeUriValue(attribute.value)) {
+            element.removeAttribute(attribute.name);
+            continue;
+          }
+
+          if (
+            !allowedPreviewAttributes.has(attributeName) &&
+            !attributeName.startsWith("aria-") &&
+            !attributeName.startsWith("data-")
+          ) {
+            element.removeAttribute(attribute.name);
+          }
+        }
+
+        if (tagName === "a" && element.getAttribute("target") === "_blank") {
+          element.setAttribute("rel", "noopener noreferrer");
+        }
+
+        sanitizeNode(element);
+      }
+    };
+
+    sanitizeNode(root);
+    return root.innerHTML;
+  };
+
+  const getSanitizedTemplatePreviewHtml = (templateId: string): string => {
+    return sanitizeTemplatePreviewHtml(getTemplateById(templateId)?.previewHtml);
+  };
+
   const updateDraftName = (screenId: string, value: string) => {
     draftNamesByScreenId = {
       ...draftNamesByScreenId,
@@ -137,7 +252,7 @@
             {/if}
             {#if getTemplateById(screen.assignedTemplate)?.previewHtml}
               <div class="template-preview" aria-label={`Template preview for ${screen.screenName}`}>
-                {@html getTemplateById(screen.assignedTemplate)?.previewHtml ?? ""}
+                {@html getSanitizedTemplatePreviewHtml(screen.assignedTemplate)}
               </div>
             {/if}
           </div>

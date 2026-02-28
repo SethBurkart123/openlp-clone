@@ -172,10 +172,16 @@ export class WebSocketSyncEngine {
         : {})
     };
 
-    this.sendToSocket(socket, {
+    const connectMessage: SyncTypedMessage<"display:connect"> = {
       type: "display:connect",
       payload: connectPayload
-    });
+    };
+
+    this.sendToSocket(socket, connectMessage);
+
+    if (meta.connectionType === "display") {
+      this.broadcastToTopic(CONTROL_TOPIC, connectMessage);
+    }
 
     this.sendToSocket(socket, {
       type: "live:state",
@@ -274,10 +280,16 @@ export class WebSocketSyncEngine {
         : {})
     };
 
-    this.broadcastToTopic(connection.topic, {
+    const disconnectMessage: SyncTypedMessage<"display:disconnect"> = {
       type: "display:disconnect",
       payload: disconnectPayload
-    });
+    };
+
+    this.broadcastToTopic(connection.topic, disconnectMessage);
+
+    if (connection.connectionType === "display") {
+      this.broadcastToTopic(CONTROL_TOPIC, disconnectMessage);
+    }
 
     return {
       clientId: connection.clientId,
