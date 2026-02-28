@@ -300,6 +300,8 @@ export const createApp = (options: CreateAppOptions = {}) => {
       headers.set("content-type", inferredContentType);
     }
 
+    headers.set("cache-control", "public, max-age=3600, immutable");
+
     return new Response(file, {
       headers
     });

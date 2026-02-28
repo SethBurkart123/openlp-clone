@@ -689,7 +689,8 @@
                 : 300,
             slide,
             nextSlide: payload.nextSlide,
-            templateId: resolveAssignedTemplateId(slide)
+            templateId: resolveAssignedTemplateId(slide),
+            currentServiceId: asNonEmptyString(payload.currentServiceId)
           };
         };
 
@@ -898,6 +899,81 @@
           }
         };
 
+        const preloadedServiceIds = new Set();
+        let activePreloadAbort = null;
+
+        const preloadService = (serviceId) => {
+          if (!serviceId || preloadedServiceIds.has(serviceId)) {
+            return;
+          }
+
+          if (activePreloadAbort) {
+            activePreloadAbort.abort();
+          }
+
+          const controller = new AbortController();
+          activePreloadAbort = controller;
+          preloadedServiceIds.add(serviceId);
+
+          fetch(`/api/services/${encodeURIComponent(serviceId)}/preload`, {
+            method: "GET",
+            credentials: "same-origin",
+            signal: controller.signal,
+            headers: { accept: "application/json" }
+          })
+            .then((response) => response.ok ? response.json() : null)
+            .then((manifest) => {
+              if (!manifest || !Array.isArray(manifest.items)) {
+                return;
+              }
+
+              let index = 0;
+              const allSlides = manifest.items.flatMap((item) =>
+                (item.slides || []).map((slide) => ({ slide, assetUrls: slide.assetUrls || [] }))
+              );
+
+              const processChunk = () => {
+                if (controller.signal.aborted) {
+                  return;
+                }
+
+                const end = Math.min(index + 3, allSlides.length);
+
+                while (index < end) {
+                  const entry = allSlides[index];
+                  index++;
+
+                  if (entry.slide) {
+                    cacheSlide(entry.slide);
+                  }
+
+                  for (const url of entry.assetUrls) {
+                    preloadAssetUrl(url);
+                  }
+                }
+
+                if (index < allSlides.length) {
+                  if (typeof requestIdleCallback === "function") {
+                    requestIdleCallback(processChunk, { timeout: 500 });
+                  } else {
+                    setTimeout(processChunk, 50);
+                  }
+                } else if (activePreloadAbort === controller) {
+                  activePreloadAbort = null;
+                }
+              };
+
+              if (typeof requestIdleCallback === "function") {
+                requestIdleCallback(processChunk, { timeout: 500 });
+              } else {
+                setTimeout(processChunk, 50);
+              }
+            })
+            .catch(() => {
+              preloadedServiceIds.delete(serviceId);
+            });
+        };
+
         const applyLiveState = (state, useTransition = true) => {
           STATE.liveState = state;
           STATE.templateId = asNonEmptyString(state.templateId);
@@ -917,6 +993,10 @@
 
           if (state.nextSlide) {
             handlePreloadPayload({ nextSlide: state.nextSlide });
+          }
+
+          if (state.currentServiceId) {
+            preloadService(state.currentServiceId);
           }
         };
 

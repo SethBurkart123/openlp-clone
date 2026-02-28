@@ -10,6 +10,7 @@ import {
   type SavedServiceFileSummary
 } from "./persistence";
 import type { AddServiceItemInput, CreateServiceInput, ReorderServiceItemsInput, ServiceStore } from "./store";
+import { buildPreloadManifest } from "./preload";
 
 const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null;
@@ -187,7 +188,7 @@ export interface CreateServiceRoutesOptions {
   customSlidesStore?: Pick<CustomSlidesStore, "getSlideSetById"> | undefined;
   songsStore?: Pick<SongsStore, "getSongById"> | undefined;
   pluginManager?: ServicePersistencePluginRegistry | undefined;
-  themeStore?: Pick<ThemeStore, "getThemeById"> | undefined;
+  themeStore?: Pick<ThemeStore, "getThemeById" | "getDefaultTheme"> | undefined;
   servicesDirectory?: string | undefined;
 }
 
@@ -284,6 +285,33 @@ export const createServiceRoutes = (options: CreateServiceRoutesOptions): Hono =
 
       return c.json({ error: "Failed to load saved service" }, 500);
     }
+  });
+
+  app.get("/:id/preload", async (c) => {
+    const serviceId = parseIdParam(c.req.param("id"));
+
+    if (!serviceId) {
+      return c.json({ error: "Invalid service id" }, 400);
+    }
+
+    const service = await options.serviceStore.getServiceById(serviceId);
+
+    if (!service) {
+      return c.json({ error: "Service not found" }, 404);
+    }
+
+    if (!options.pluginManager || !options.themeStore) {
+      return c.json({ error: "Preload unavailable" }, 503);
+    }
+
+    const manifest = await buildPreloadManifest(service, {
+      serviceStore: options.serviceStore,
+      themeStore: options.themeStore,
+      pluginManager: options.pluginManager,
+      customSlidesStore: options.customSlidesStore
+    });
+
+    return c.json(manifest);
   });
 
   app.get("/:id", async (c) => {
