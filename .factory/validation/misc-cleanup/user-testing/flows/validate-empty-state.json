@@ -1,0 +1,31 @@
+{
+  "flowId": "validate-empty-state",
+  "milestone": "misc-cleanup",
+  "assertions": [
+    {
+      "id": "VAL-CROSS-007",
+      "status": "passed",
+      "reason": "Fresh database validation succeeded: control panel and display loaded cleanly with empty-state guidance, live controls were disabled in no-service context, and create-content flow was accessible from the empty state.",
+      "evidence": [
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/misc-cleanup/user-testing/evidence/VAL-CROSS-007-control-panel-empty-state.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/misc-cleanup/user-testing/evidence/VAL-CROSS-007-display-idle.png",
+        "screenshot:/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/misc-cleanup/user-testing/evidence/VAL-CROSS-007-create-content-dialog.png",
+        "console-errors:none (agent-browser errors --json returned [] on both control panel and display)",
+        "ui-observation:live controls disabled on empty state (Go Live=true disabled, Previous=true disabled, Next=true disabled, Blank=true disabled)",
+        "display-observation:idle/ready state visible as 'WORSHIP PRESENTER READY' with 'CONNECTED' on /display"
+      ]
+    }
+  ],
+  "toolsUsed": [
+    "agent-browser",
+    "curl"
+  ],
+  "frictions": [
+    {
+      "description": "Feature spec referenced data/worship.db, but current server runtime uses data/app.sqlite.",
+      "resolved": true,
+      "resolution": "Backed up and restored the active database file set (app.sqlite + wal/shm) while preserving the requested fresh-install behavior."
+    }
+  ],
+  "blockers": []
+}
