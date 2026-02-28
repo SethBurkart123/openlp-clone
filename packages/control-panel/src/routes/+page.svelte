@@ -33,6 +33,28 @@
   const mediaEndpoint = "/api/plugins/media";
   const themesEndpoint = "/api/themes";
   const servicesEndpoint = "/api/services";
+  const generateUUID = (): string => {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+
+    const bytes = new Uint8Array(16);
+
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < 16; i++) {
+        bytes[i] = (Math.random() * 256) >>> 0;
+      }
+    }
+
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  };
+
   const liveEndpoint = "/api/live";
   const screensEndpoint = "/api/screens";
   const viewTemplatesEndpoint = "/api/view-templates";
@@ -407,11 +429,11 @@
         return existing.trim();
       }
 
-      const created = `control-${crypto.randomUUID()}`;
+      const created = `control-${generateUUID()}`;
       localStorage.setItem(storageKey, created);
       return created;
     } catch {
-      return `control-${crypto.randomUUID()}`;
+      return `control-${generateUUID()}`;
     }
   };
 
@@ -562,7 +584,7 @@
 
   const createEditorSlide = (text = ""): { id: string; text: string } => {
     return {
-      id: crypto.randomUUID(),
+      id: generateUUID(),
       text
     };
   };
@@ -579,7 +601,7 @@
     overrides: Partial<EditableSongSection> = {}
   ): EditableSongSection => {
     return {
-      id: overrides.id ?? crypto.randomUUID(),
+      id: overrides.id ?? generateUUID(),
       type: sectionType,
       label: overrides.label ?? `${formatSectionTypeLabel(sectionType)} ${songsEditorSections.length + 1}`,
       lyrics: overrides.lyrics ?? ""
@@ -2773,7 +2795,7 @@
         .sort((left, right) => left.order - right.order)
         .map((section, index) =>
           createSongEditorSection(section.type, {
-            id: crypto.randomUUID(),
+            id: generateUUID(),
             label: section.label ?? defaultLabelForSongSection(section.type, index),
             lyrics: section.lyrics ?? ""
           })
@@ -3008,7 +3030,7 @@
     addingContentId = "images:upload";
     serviceMessage = null;
 
-    const optimisticId = `temp-image:${crypto.randomUUID()}`;
+    const optimisticId = `temp-image:${generateUUID()}`;
     const optimisticUrl = await toDataUrl(selected).catch(() => "");
     const optimisticTimestamp = new Date().toISOString();
     const optimisticItem: LibraryItemSummary = {
@@ -3327,7 +3349,7 @@
     addingContentId = "media:upload";
     serviceMessage = null;
 
-    const optimisticId = `temp-media:${crypto.randomUUID()}`;
+    const optimisticId = `temp-media:${generateUUID()}`;
     const optimisticTimestamp = new Date().toISOString();
     const mimeType = selected.type.toLowerCase();
     const mediaType: "video" | "audio" = mimeType.startsWith("video/") ? "video" : "audio";
