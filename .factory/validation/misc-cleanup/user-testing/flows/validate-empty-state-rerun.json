@@ -1,0 +1,64 @@
+{
+  "groupId": "validate-empty-state-rerun",
+  "testedAt": "2026-02-28T04:20:52Z",
+  "credentials": {
+    "account": "N/A",
+    "namespace": "utv-misc-rerun-a"
+  },
+  "toolsUsed": ["agent-browser", "curl"],
+  "assertions": [
+    {
+      "id": "VAL-CROSS-007",
+      "title": "First-run empty-state safety",
+      "status": "blocked",
+      "steps": [
+        {
+          "action": "Open control panel at http://localhost:4101",
+          "expected": "Fresh app shows empty-state with no content/services/themes",
+          "observed": "Service builder/preview/live controls showed empty-state, but library already contained many pre-existing non-namespaced records."
+        },
+        {
+          "action": "Verify empty-state live controls safety",
+          "expected": "Go Live / Previous / Next / Blank are disabled or safe no-op",
+          "observed": "All four controls were disabled (is enabled = false for each)."
+        },
+        {
+          "action": "Verify user can start creating content from empty state",
+          "expected": "Create flow is accessible",
+          "observed": "Create dialog opened from Custom Slides and was interactable (then canceled without saving)."
+        },
+        {
+          "action": "Open display at http://localhost:4100/display",
+          "expected": "Deterministic idle/ready state with no errors",
+          "observed": "Display showed WORSHIP PRESENTER READY / CONNECTED idle state with no console errors."
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          "/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/misc-cleanup/user-testing/evidence/VAL-CROSS-007-rerun-control-panel-empty-state.png",
+          "/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/misc-cleanup/user-testing/evidence/VAL-CROSS-007-rerun-create-content-dialog.png",
+          "/Users/sethburkart/Documents/Coding/openlp-clone/.factory/validation/misc-cleanup/user-testing/evidence/VAL-CROSS-007-rerun-display-idle.png"
+        ],
+        "consoleErrors": "none (agent-browser errors --json returned [] on control panel and display)",
+        "network": "curl HEAD: GET / (4101) -> 200, GET /display (4100) -> 200, GET /health (4100) -> 200"
+      },
+      "issues": "Blocked from confirming strict first-run condition because environment was not fresh (pre-existing non-namespaced content already present), and isolation rules prohibit mutating/deleting non-namespaced data."
+    }
+  ],
+  "frictions": [
+    {
+      "description": "agent-browser element refs changed between snapshots after navigation/modal transitions.",
+      "resolved": true,
+      "resolution": "Re-snapshotted and used current refs before each state check.",
+      "affectedAssertions": ["VAL-CROSS-007"]
+    }
+  ],
+  "blockers": [
+    {
+      "description": "Could not establish a truly fresh app dataset (no content/services/themes) without touching shared non-namespaced data.",
+      "affectedAssertions": ["VAL-CROSS-007"],
+      "quickFixAttempted": "Validated all reachable empty-service safety checks and display idle behavior non-destructively; did not reset shared DB per isolation constraints."
+    }
+  ],
+  "summary": "VAL-CROSS-007 rerun completed with concrete UI evidence: control panel empty-service guidance, display idle state, and disabled live controls all verified cleanly; assertion marked blocked only for strict first-run fresh-data precondition."
+}
