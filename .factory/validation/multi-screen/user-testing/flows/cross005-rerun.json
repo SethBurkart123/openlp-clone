@@ -1,0 +1,75 @@
+{
+  "groupId": "cross005-rerun",
+  "testedAt": "2026-02-28T01:36:27Z",
+  "credentials": {
+    "account": "N/A",
+    "namespace": "utv-ms-c"
+  },
+  "toolsUsed": ["agent-browser", "curl"],
+  "assertions": [
+    {
+      "id": "VAL-CROSS-005",
+      "title": "Multi-screen with mixed content",
+      "status": "pass",
+      "reason": "On a live song frame, main projector rendered full themed song content while stage monitor simultaneously rendered current text plus next verse preview.",
+      "steps": [
+        {
+          "action": "Create/reuse utv-ms-c song + service and put service live on song item",
+          "expected": "Live state is a songs slide from utv-ms-c content",
+          "observed": "Live state shows pluginType=songs, title=utv-ms-c-cross005-song, current verse text with next verse populated"
+        },
+        {
+          "action": "Ensure utv-ms-c-screen-main uses main-projector and utv-ms-c-screen-stage uses stage-monitor",
+          "expected": "Mixed template assignment remains active during capture",
+          "observed": "Screens API shows utv-ms-c-screen-main=main-projector and utv-ms-c-screen-stage=stage-monitor, both online"
+        },
+        {
+          "action": "Capture display evidence on the same live song moment",
+          "expected": "Main shows full themed lyrics; stage shows current + next",
+          "observed": "Main screenshot shows title + section + themed lyric slide; stage screenshot shows CURRENT region and NEXT verse preview"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-c-cross005-main-projector-song-final.png",
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-c-cross005-stage-monitor-song-with-next-final.png",
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-c-cross005-control-panel-state.png"
+        ],
+        "consoleErrors": {
+          "controlPanel": "none",
+          "displayMain": "none",
+          "displayStage": "none"
+        },
+        "network": [
+          "POST /api/live/go (serviceId=174, itemIndex=0)",
+          "GET /api/live/state",
+          "GET /api/screens"
+        ],
+        "files": [
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-c-cross005-live-go-response.json",
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-c-cross005-live-state.json",
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-c-cross005-screens-postcapture.json",
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-c-cross005-api-summary.json",
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-c-cross005-setup.json"
+        ]
+      },
+      "issues": null
+    }
+  ],
+  "frictions": [
+    {
+      "description": "Single-session multi-tab screenshot capture intermittently produced duplicate captures of the same display tab.",
+      "resolved": true,
+      "resolution": "Re-ran evidence capture using isolated agent-browser sessions (control, main display, stage display) to guarantee distinct screen evidence.",
+      "affectedAssertions": ["VAL-CROSS-005"]
+    },
+    {
+      "description": "agent-browser network request log did not reliably retain API request history for this flow.",
+      "resolved": true,
+      "resolution": "Captured API-state evidence directly via curl snapshots for /api/live/state and /api/screens at capture time.",
+      "affectedAssertions": ["VAL-CROSS-005"]
+    }
+  ],
+  "blockers": [],
+  "summary": "VAL-CROSS-005 rerun passed: with utv-ms-c namespaced data, a live SONG frame showed full themed lyrics on main projector while stage monitor simultaneously showed current text plus next verse, with no console errors observed."
+}

@@ -1,0 +1,26 @@
+{
+  "milestone": "multi-screen",
+  "round": 1,
+  "status": "pass",
+  "assertionsSummary": {
+    "total": 9,
+    "passed": 9,
+    "failed": 0,
+    "blocked": 0
+  },
+  "passedAssertions": [
+    "VAL-MSCREEN-001",
+    "VAL-MSCREEN-002",
+    "VAL-MSCREEN-003",
+    "VAL-MSCREEN-004",
+    "VAL-MSCREEN-005",
+    "VAL-MSCREEN-006",
+    "VAL-MSCREEN-007",
+    "VAL-CROSS-005",
+    "VAL-CROSS-006"
+  ],
+  "failedAssertions": [],
+  "blockedAssertions": [],
+  "appliedUpdates": [],
+  "previousRound": null
+}

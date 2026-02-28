@@ -1,0 +1,18 @@
+{
+  "screens": [
+    {
+      "screenId": "utv-ms-c-screen-main",
+      "screenName": "Screen utv-ms-c-screen-main",
+      "assignedTemplate": "main-projector",
+      "connectionStatus": "online",
+      "clientId": "utv-ms-c-screen-main"
+    },
+    {
+      "screenId": "utv-ms-c-screen-stage",
+      "screenName": "Screen utv-ms-c-screen-stage",
+      "assignedTemplate": "stage-monitor",
+      "connectionStatus": "online",
+      "clientId": "utv-ms-c-screen-stage"
+    }
+  ]
+}

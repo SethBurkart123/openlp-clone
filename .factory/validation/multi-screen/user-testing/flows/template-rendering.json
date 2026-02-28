@@ -1,0 +1,218 @@
+{
+  "groupId": "template-rendering",
+  "testedAt": "2026-02-28T01:22:08Z",
+  "credentials": {
+    "account": "N/A",
+    "namespace": "utv-ms-b"
+  },
+  "toolsUsed": ["agent-browser", "curl"],
+  "assertions": [
+    {
+      "id": "VAL-MSCREEN-003",
+      "title": "Main projector template",
+      "status": "pass",
+      "steps": [
+        {
+          "action": "Load namespaced service `utv-ms-b-service` and go live on song slide",
+          "expected": "Main projector screen renders full slide with themed background/text",
+          "observed": "Main projector screenshot shows song title/verse/lyrics rendered on configured theme background with formatted text"
+        },
+        {
+          "action": "Keep `utv-ms-b-screen-1` assigned to Main Projector",
+          "expected": "Template remains main-projector for the screen",
+          "observed": "`GET /api/screens` reports `utv-ms-b-screen-1.assignedTemplate = main-projector`"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-b-mscreen003-main-projector-full-slide.png"
+        ],
+        "consoleErrors": {
+          "controlPanel": "none",
+          "displayA": "none",
+          "displayB": "none"
+        },
+        "network": [
+          "PUT /api/screens/utv-ms-b-screen-1/template",
+          "POST /api/live/go"
+        ],
+        "apiObservations": [
+          "GET /api/screens -> utv-ms-b-screen-1 assignedTemplate=main-projector (online)",
+          "GET /api/live/state returned live slide payload with themeCss/html"
+        ]
+      },
+      "issues": null
+    },
+    {
+      "id": "VAL-MSCREEN-004",
+      "title": "Stage monitor template",
+      "status": "pass",
+      "steps": [
+        {
+          "action": "Assign `utv-ms-b-screen-2` to Stage Monitor and navigate to Verse 1",
+          "expected": "Stage monitor shows current text plus next preview and section label",
+          "observed": "Stage-monitor screenshot shows `CURRENT` region, large current verse text, and `NEXT` preview containing Verse 2 text"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-b-mscreen004-stage-monitor-current-next-labels.png"
+        ],
+        "consoleErrors": {
+          "controlPanel": "none",
+          "displayA": "none",
+          "displayB": "none"
+        },
+        "network": [
+          "PUT /api/screens/utv-ms-b-screen-2/template",
+          "POST /api/live/prev"
+        ],
+        "apiObservations": [
+          "GET /api/screens -> utv-ms-b-screen-2 assignedTemplate=stage-monitor when captured"
+        ]
+      },
+      "issues": null
+    },
+    {
+      "id": "VAL-MSCREEN-005",
+      "title": "Lyrics-only template",
+      "status": "pass",
+      "steps": [
+        {
+          "action": "Assign `utv-ms-b-screen-2` to Lyrics Only while song is live",
+          "expected": "Display shows only text on plain background without themed/media surface",
+          "observed": "Lyrics-only screenshot shows centered lyric text on plain background with no stage-monitor chrome and no media frame"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-b-mscreen005-lyrics-only-plain-text-v2.png"
+        ],
+        "consoleErrors": {
+          "controlPanel": "none",
+          "displayA": "none",
+          "displayB": "none"
+        },
+        "network": [
+          "PUT /api/screens/utv-ms-b-screen-2/template"
+        ],
+        "apiObservations": [
+          "GET /api/screens -> utv-ms-b-screen-2 assignedTemplate=lyrics-only (online)"
+        ]
+      },
+      "issues": null
+    },
+    {
+      "id": "VAL-MSCREEN-006",
+      "title": "Different templates render simultaneously",
+      "status": "pass",
+      "steps": [
+        {
+          "action": "Set `utv-ms-b-screen-1` to Main Projector and `utv-ms-b-screen-2` to Stage Monitor on same live slide",
+          "expected": "Both screens render same slide with template-specific layout",
+          "observed": "Main-projector screenshot shows full-slide themed rendering; stage-monitor screenshot shows current/next labeled layout for same song slide"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-b-mscreen006-main-projector-same-slide.png",
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-b-mscreen006-stage-monitor-same-slide.png"
+        ],
+        "consoleErrors": {
+          "controlPanel": "none",
+          "displayA": "none",
+          "displayB": "none"
+        },
+        "network": [
+          "PUT /api/screens/utv-ms-b-screen-1/template",
+          "PUT /api/screens/utv-ms-b-screen-2/template"
+        ],
+        "apiObservations": [
+          "GET /api/screens confirms mixed assignment during capture: screen-1=main-projector, screen-2=stage-monitor"
+        ]
+      },
+      "issues": null
+    },
+    {
+      "id": "VAL-CROSS-005",
+      "title": "Multi-screen with mixed content",
+      "status": "fail",
+      "steps": [
+        {
+          "action": "Configure two screens with different templates (main-projector + lyrics-only) and rapid-nav through mixed service content",
+          "expected": "Main shows full themed lyrics while alternate template remains text-centric for same song slide",
+          "observed": "Both displays synchronized correctly, but captured mixed-content state repeatedly landed on plugin-provided media HTML (video test pattern / media title card) instead of stable song frame due to rapid state progression in mixed service"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-b-cross005-main-projector-song.png",
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-b-cross005-lyrics-only-song.png"
+        ],
+        "consoleErrors": {
+          "controlPanel": "none",
+          "displayA": "none",
+          "displayB": "none"
+        },
+        "network": [
+          "PUT /api/screens/utv-ms-b-screen-1/template",
+          "PUT /api/screens/utv-ms-b-screen-2/template",
+          "POST /api/live/next",
+          "POST /api/live/prev"
+        ],
+        "apiObservations": [
+          "GET /api/screens confirmed intended template assignments (screen-1=main-projector, screen-2=lyrics-only)"
+        ]
+      },
+      "issues": "Observed content mismatch for this specific assertion run: mixed-content capture showed media-focused frames instead of the expected song-focused comparison at evidence moment."
+    },
+    {
+      "id": "VAL-CROSS-006",
+      "title": "Display sync under rapid navigation",
+      "status": "pass",
+      "steps": [
+        {
+          "action": "With two main-projector screens online, perform rapid Next/Prev sequence while live",
+          "expected": "Both displays remain synchronized on identical content after rapid navigation",
+          "observed": "Final rapid-nav screenshots on both displays match exactly (same media test pattern frame and status label), indicating synchronized state"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-b-cross006-display-1-after-rapid-nav.png",
+          ".factory/validation/multi-screen/user-testing/evidence/utv-ms-b-cross006-display-2-matching-after-rapid-nav.png"
+        ],
+        "consoleErrors": {
+          "controlPanel": "none",
+          "displayA": "none",
+          "displayB": "none"
+        },
+        "network": [
+          "POST /api/live/go",
+          "POST /api/live/next (repeated)",
+          "POST /api/live/prev (repeated)"
+        ],
+        "apiObservations": [
+          "GET /api/screens confirmed both namespaced displays online and assigned main-projector during sync stress run"
+        ]
+      },
+      "issues": null
+    }
+  ],
+  "frictions": [
+    {
+      "description": "`agent-browser` intermittently returned transient `os error 35` and one session reset to `about:blank` during mid-run interactions.",
+      "resolved": true,
+      "resolution": "Recovered by brief wait, reopening URLs in the same named sessions, and continuing without restarting shared services.",
+      "affectedAssertions": ["VAL-MSCREEN-003", "VAL-MSCREEN-004", "VAL-MSCREEN-005", "VAL-MSCREEN-006", "VAL-CROSS-005", "VAL-CROSS-006"]
+    },
+    {
+      "description": "Control-panel network logger did not include HTTP status codes in `agent-browser network requests` output.",
+      "resolved": true,
+      "resolution": "Recorded request endpoints from browser log and validated key state transitions via direct local API reads (`/api/screens`, `/api/live/state`).",
+      "affectedAssertions": ["VAL-MSCREEN-003", "VAL-MSCREEN-004", "VAL-MSCREEN-005", "VAL-MSCREEN-006", "VAL-CROSS-005", "VAL-CROSS-006"]
+    }
+  ],
+  "blockers": [],
+  "summary": "Tested 6 assigned assertions. Results: 5 passed, 1 failed (VAL-CROSS-005). Multi-screen template rendering, simultaneous mixed-template operation, and rapid-navigation synchronization were validated with namespaced data and captured evidence; the failed assertion captured media-focused frame mismatch instead of expected song-focused comparison at evidence moment."
+}

@@ -1,0 +1,47 @@
+{
+  "namespace": "utv-ms-c",
+  "song": {
+    "id": "10",
+    "title": "utv-ms-c-cross005-song",
+    "author": "Flow Validator",
+    "key": null,
+    "copyright": null,
+    "createdAt": "2026-02-28T01:29:15.000Z",
+    "updatedAt": "2026-02-28T01:29:15.000Z",
+    "sectionCount": 2,
+    "sections": [
+      {
+        "id": "22",
+        "songId": "10",
+        "type": "verse",
+        "label": "Verse 1",
+        "lyrics": "utv-ms-c Verse 1 line A\\nutv-ms-c Verse 1 line B",
+        "order": 0
+      },
+      {
+        "id": "23",
+        "songId": "10",
+        "type": "verse",
+        "label": "Verse 2",
+        "lyrics": "utv-ms-c Verse 2 line A\\nutv-ms-c Verse 2 line B",
+        "order": 1
+      }
+    ]
+  },
+  "songCreated": true,
+  "service": {
+    "id": "174",
+    "name": "utv-ms-c-cross005-service-012915",
+    "createdAt": "2026-02-28T01:29:15.000Z",
+    "updatedAt": "2026-02-28T01:29:15.000Z"
+  },
+  "serviceItem": {
+    "id": "87",
+    "serviceId": "174",
+    "pluginType": "songs",
+    "contentId": "10",
+    "order": 0,
+    "themeId": null
+  },
+  "createdAtUtc": "2026-02-28T01:29:15.836006Z"
+}

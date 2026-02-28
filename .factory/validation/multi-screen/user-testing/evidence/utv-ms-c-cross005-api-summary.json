@@ -1,0 +1,28 @@
+{
+  "liveStateSummary": {
+    "state": "live",
+    "isLive": true,
+    "currentServiceId": "174",
+    "currentItemId": "87",
+    "currentSlidePluginType": "songs",
+    "currentSlideTitle": "utv-ms-c-cross005-song",
+    "currentSlideText": "utv-ms-c Verse 1 line A\\nutv-ms-c Verse 1 line B",
+    "nextSlideText": "utv-ms-c Verse 2 line A\\nutv-ms-c Verse 2 line B"
+  },
+  "namespacedScreens": [
+    {
+      "screenId": "utv-ms-c-screen-main",
+      "screenName": "Screen utv-ms-c-screen-main",
+      "assignedTemplate": "main-projector",
+      "connectionStatus": "online",
+      "clientId": "utv-ms-c-screen-main"
+    },
+    {
+      "screenId": "utv-ms-c-screen-stage",
+      "screenName": "Screen utv-ms-c-screen-stage",
+      "assignedTemplate": "stage-monitor",
+      "connectionStatus": "online",
+      "clientId": "utv-ms-c-screen-stage"
+    }
+  ]
+}

@@ -1,0 +1,126 @@
+{
+  "groupId": "screen-lifecycle",
+  "testedAt": "2026-02-28T00:42:57Z",
+  "credentials": {
+    "account": "N/A",
+    "namespace": "utv-ms-a"
+  },
+  "toolsUsed": ["agent-browser", "curl"],
+  "assertions": [
+    {
+      "id": "VAL-MSCREEN-001",
+      "title": "Screen registration",
+      "status": "pass",
+      "steps": [
+        {
+          "action": "Open control panel at http://localhost:4101",
+          "expected": "Screen Management UI is visible",
+          "observed": "Screen Management panel rendered with screen rows and status pills"
+        },
+        {
+          "action": "Open display windows and set namespaced client IDs",
+          "expected": "Connected display clients register in the screen list",
+          "observed": "Rows for utv-ms-a-screen-1 and utv-ms-a-screen-2 appeared in the list"
+        },
+        {
+          "action": "Refresh/observe screen list state",
+          "expected": "Namespaced displays show connection status",
+          "observed": "Both namespaced screens showed online state during registration checks"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          "evidence/val-mscreen-001-screen-management-ui.png"
+        ],
+        "consoleErrors": "none",
+        "network": "GET /api/screens -> 200 (captured state including namespaced screens in evidence/val-mscreen-screens-after-template-assignment.json)"
+      },
+      "issues": null
+    },
+    {
+      "id": "VAL-MSCREEN-002",
+      "title": "Assign view template per screen",
+      "status": "pass",
+      "steps": [
+        {
+          "action": "In Screen Management, use template dropdown for utv-ms-a-screen-1",
+          "expected": "Template can be changed from Main Projector to another template",
+          "observed": "Changed to Stage Monitor"
+        },
+        {
+          "action": "Use template dropdown for utv-ms-a-screen-2",
+          "expected": "Template can be changed independently of other screens",
+          "observed": "Changed to Lyrics Only while utv-ms-a-screen-1 remained Stage Monitor"
+        },
+        {
+          "action": "Verify persisted assignments",
+          "expected": "Assignments persist in server screen state",
+          "observed": "API state shows utv-ms-a-screen-1=stage-monitor and utv-ms-a-screen-2=lyrics-only"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          "evidence/val-mscreen-002-template-assignment-dropdown.png"
+        ],
+        "consoleErrors": "none",
+        "network": "PUT /api/screens/:id/template triggered by UI; persistence verified by GET /api/screens -> 200 in evidence/val-mscreen-screens-after-template-assignment.json"
+      },
+      "issues": null
+    },
+    {
+      "id": "VAL-MSCREEN-007",
+      "title": "Screen disconnect handling",
+      "status": "pass",
+      "steps": [
+        {
+          "action": "Prepare two namespaced display clients (utv-ms-a-screen-2 and utv-ms-a-screen-2b) and capture pre-disconnect state",
+          "expected": "Both screens are online before disconnect",
+          "observed": "Both were online in screen API state and control panel list"
+        },
+        {
+          "action": "Close one display tab bound to utv-ms-a-screen-2b",
+          "expected": "Disconnected screen transitions to offline in Screen Management",
+          "observed": "utv-ms-a-screen-2b changed from online to offline"
+        },
+        {
+          "action": "Observe remaining display while disconnected screen is offline",
+          "expected": "Other connected screen continues receiving updates without errors",
+          "observed": "utv-ms-a-screen-2 remained online and display stayed connected/rendering; no console errors"
+        }
+      ],
+      "evidence": {
+        "screenshots": [
+          "evidence/val-mscreen-007-screen-list-before-disconnect.png",
+          "evidence/val-mscreen-007-screen-list-showing-offline.png",
+          "evidence/val-mscreen-007-other-screen-still-updating-before-disconnect.png",
+          "evidence/val-mscreen-007-other-screen-still-updating-after-disconnect.png"
+        ],
+        "consoleErrors": "none (control panel and remaining display tab)",
+        "network": "GET /api/screens -> 200 before/after disconnect (evidence/val-mscreen-007-screens-state-before-offline.json, evidence/val-mscreen-007-screens-state-after-offline.json)"
+      },
+      "issues": null
+    }
+  ],
+  "frictions": [
+    {
+      "description": "Shared environment already had many non-namespaced and other-worker screens present, so isolation required explicit filtering to utv-ms-a-prefixed records.",
+      "resolved": true,
+      "resolution": "Used only utv-ms-a-prefixed screen IDs and validated outcomes with /api/screens snapshots focused on namespaced entries.",
+      "affectedAssertions": ["VAL-MSCREEN-001", "VAL-MSCREEN-002", "VAL-MSCREEN-007"]
+    },
+    {
+      "description": "agent-browser network request log returned 'No requests captured' for control panel interactions.",
+      "resolved": true,
+      "resolution": "Captured equivalent network evidence via curl GET /api/screens snapshots before/after key actions.",
+      "affectedAssertions": ["VAL-MSCREEN-001", "VAL-MSCREEN-002", "VAL-MSCREEN-007"]
+    },
+    {
+      "description": "Display tab indexing/session focus changed during repeated tab open/close actions, causing temporary ambiguity about which screen ID was being disconnected.",
+      "resolved": true,
+      "resolution": "Re-established explicit namespaced client IDs in localStorage and validated target disconnect via before/after /api/screens snapshots.",
+      "affectedAssertions": ["VAL-MSCREEN-007"]
+    }
+  ],
+  "blockers": [],
+  "summary": "Tested 3 assertions (VAL-MSCREEN-001, VAL-MSCREEN-002, VAL-MSCREEN-007): all 3 passed with screenshot and API-state evidence; no console errors observed."
+}
