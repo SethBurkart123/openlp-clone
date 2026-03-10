@@ -1,6 +1,6 @@
 <script lang="ts">
-  import CustomSlidesEditor from "$lib/components/CustomSlidesEditor.svelte";
-  import SongsEditor from "$lib/components/SongsEditor.svelte";
+  import CustomSlidesEditor from "$lib/components/editors/CustomSlidesEditor.svelte";
+  import SongsEditor from "$lib/components/editors/SongsEditor.svelte";
   import type { EditorsState } from "$lib/state/editors.svelte";
 
   interface Props {

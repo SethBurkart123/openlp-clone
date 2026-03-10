@@ -6,10 +6,13 @@ Refactor guidance for decomposing the control-panel monolith.
 
 ---
 
-## Current Hotspots
+## Current State (Post-Decomposition)
 
-- `packages/control-panel/src/routes/+page.svelte` is the main monolith and currently owns most orchestration
-- Existing user-visible behavior is already covered by component tests plus `src/test/page-shell.vitest.ts`
+- `+page.svelte` is now 179 lines of pure layout orchestration — no state, no handlers, no effects
+- All state is wired through `page-orchestrator.svelte.ts` which creates domain modules and cross-domain handlers
+- Components live under `$lib/components/{domain}/` — editors, library, live, screens, service, shared, themes
+- State modules live under `$lib/state/` — one per domain plus the page orchestrator
+- 115 control-panel tests pass across 27 test files
 - The highest-risk regressions are WebSocket lifecycle, service save/load, optimistic upload states, live controls, theme application, and screen-management updates
 
 ## Target Domain Boundaries
@@ -23,13 +26,14 @@ Refactor guidance for decomposing the control-panel monolith.
 - `editors` — custom slides + songs modal state and save flows
 - `confirmation` — in-app confirmation state and action dispatch
 
-## Page Shell Target
+## Page Shell (Completed)
 
-The final `+page.svelte` should be orchestration only:
-- import domain modules
-- wire callbacks into domain components
-- render layout/overlays
-- avoid inline types, parser helpers, or direct business logic
+`+page.svelte` is now pure orchestration:
+- Imports `createPageOrchestrator()` which wires all domain state modules
+- Destructures state objects and handlers from the orchestrator
+- Renders layout shell with domain components receiving state via props
+- No `$state`, `$derived`, `$effect`, inline types, or function bodies
+- Layout CSS (grid areas, breakpoints) stays in the page's `<style>` block
 
 ## Stability Rules
 

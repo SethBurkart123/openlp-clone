@@ -1,5 +1,5 @@
 <script lang="ts">
-  import LibraryPanel from "$lib/components/LibraryPanel.svelte";
+  import LibraryPanel from "$lib/components/library/LibraryPanel.svelte";
   import type { ConfirmationState } from "$lib/state/confirmation.svelte";
   import type { EditorsState } from "$lib/state/editors.svelte";
   import type { LibraryState } from "$lib/state/library.svelte";

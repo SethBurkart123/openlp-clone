@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ThemeSelector from "$lib/components/ThemeSelector.svelte";
+  import ThemeSelector from "$lib/components/service/ThemeSelector.svelte";
   import type { ServiceItemSummary, ThemeSummary } from "$lib/types";
 
   interface Props {

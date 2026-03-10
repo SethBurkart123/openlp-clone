@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ThemeEditor, { type ThemeEditorPayload } from "$lib/components/ThemeEditor.svelte";
+  import ThemeEditor, { type ThemeEditorPayload } from "$lib/components/themes/ThemeEditor.svelte";
   import type { ThemeDetail, ThemeSummary } from "$lib/types";
 
   export interface ThemeManagerState {

@@ -1,6 +1,6 @@
 import type { ThemeDetail, ThemeSummary } from "$lib/types";
-import type { ThemeEditorPayload } from "$lib/components/ThemeEditor.svelte";
-import type { ThemeManagerState } from "$lib/components/ThemeManager.svelte";
+import type { ThemeEditorPayload } from "$lib/components/themes/ThemeEditor.svelte";
+import type { ThemeManagerState } from "$lib/components/themes/ThemeManager.svelte";
 import { themesEndpoint } from "$lib/utils/constants";
 import { parseErrorMessage, readJsonSafely } from "$lib/utils/http";
 import { parseThemeDetail, parseThemeSummary } from "$lib/utils/theme";
