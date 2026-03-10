@@ -1,0 +1,131 @@
+{
+  "milestone": "control-panel-decomposition",
+  "flowId": "layout-connection",
+  "surface": "web-ui+shell",
+  "assertionResults": [
+    {
+      "id": "VAL-DECOMP-004",
+      "status": "pass",
+      "reason": "WebSocket lifecycle behavior remained intact: the control panel reacted to disconnect/reconnect, screen presence changed when the display connected/disconnected, and the extracted tests still cover reconnect scheduling and invalid payload handling.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "Stopping the server switched the control panel to `WebSocket: Reconnecting` and showed the live-controls guidance message in `.factory/validation/control-panel-decomposition/user-testing/control-disconnected.png`; after restart it returned to `WebSocket: Connected` in `control-reconnected.png`."
+        },
+        {
+          "type": "browser",
+          "detail": "Closing the display tab updated Screen Management from `online` to `offline` without a page refresh, captured in `.factory/validation/control-panel-decomposition/user-testing/screen-offline-after-display-close.png`."
+        },
+        {
+          "type": "file",
+          "detail": "`websocket.svelte.vitest.ts` includes `does not schedule duplicate reconnect timers on multiple close events` and invalid `live:state` handling coverage."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-019",
+      "status": "pass",
+      "reason": "The decomposed page preserved the original grid layout, responsive breakpoints, global box-sizing/body rules, and the expected overlay stacking order.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "`+page.svelte` still defines the desktop grid areas plus `@media (max-width: 1100px)` and `@media (max-width: 760px)` responsive layouts, and its global styles keep `html, body` sizing plus `box-sizing: border-box`."
+        },
+        {
+          "type": "file",
+          "detail": "Overlay component CSS still assigns `EditorDialogHost` z-index 20, `ThemeManagerDialog` 30, `ServiceLoadDialog` 35, and `ConfirmationDialog` 40."
+        },
+        {
+          "type": "browser",
+          "detail": "Responsive screenshots were captured at desktop, tablet, and mobile widths in `.factory/validation/control-panel-decomposition/user-testing/layout-desktop.png`, `layout-tablet.png`, and `layout-mobile.png`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-CROSS-004",
+      "status": "pass",
+      "reason": "Editing a decomposed component triggered Vite HMR without dropping the shared WebSocket connection.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "Temporarily changing the TopNav button label from `Settings` to `Settings HMR` updated the open control-panel session within the existing browser tab, then reverted cleanly after the test."
+        },
+        {
+          "type": "browser",
+          "detail": "During both the HMR update and the revert, the UI continued to show `WebSocket: Connected` / `Connected` instead of flashing a reconnecting state."
+        }
+      ]
+    },
+    {
+      "id": "VAL-CROSS-005",
+      "status": "pass",
+      "reason": "The end-to-end decomposed flow from song creation to service assignment to live output to display rendering still works.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "A created song (`utv-cpd-lib Song Edited`) was added to the service and taken live; `.factory/validation/control-panel-decomposition/user-testing/control-song-live.png` shows it marked LIVE in the control panel."
+        },
+        {
+          "type": "browser",
+          "detail": "The display rendered the song lyrics in `.factory/validation/control-panel-decomposition/user-testing/display-song-live.png`, and advancing the service updated both control and display in `control-after-next.png` and `display-song-next.png`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-CROSS-006",
+      "status": "pass",
+      "reason": "Theme assignment from the decomposed service builder propagated to the live display renderer.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "After assigning `utv-cpd-live Theme Gradient` to a service item, the display rendered the live slide with the assigned typography and background styling in `.factory/validation/control-panel-decomposition/user-testing/display-song-live.png`."
+        },
+        {
+          "type": "browser",
+          "detail": "Computed styles on the live display surface reported a linear-gradient background, `fontFamily: Inter`, `fontSize: 44px`, and white text, matching the assigned theme."
+        }
+      ]
+    },
+    {
+      "id": "VAL-CROSS-007",
+      "status": "pass",
+      "reason": "Service preloading remains wired into the decomposed display flow and next-slide transitions stayed warm after go-live.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "`packages/display/public/index.html` still calls `fetch(`/api/services/${encodeURIComponent(serviceId)}/preload`)` from `preloadService(state.currentServiceId)` and also handles `slide:preload` messages for cache warm-up."
+        },
+        {
+          "type": "browser",
+          "detail": "With a multi-item service live, advancing from the first live song slide to the next updated the display immediately in `.factory/validation/control-panel-decomposition/user-testing/display-song-next.png`, matching the warmed-cache behavior expected from the preloading path."
+        }
+      ]
+    },
+    {
+      "id": "VAL-CROSS-008",
+      "status": "pass",
+      "reason": "The shared WebSocket state remained synchronized across the decomposed shell: top navigation, live controls, and screen-management surfaces all reflected disconnect and reconnect together.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/control-disconnected.png` shows the top-nav status pill at `Reconnecting`, the screen list still mounted, and Live Controls showing `Waiting for WebSocket connection before sending live commands.` simultaneously."
+        },
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/control-reconnected.png` shows those surfaces returning to `Connected` together after the server restart."
+        }
+      ]
+    }
+  ],
+  "toolsUsed": [
+    "agent-browser",
+    "shell",
+    "grep"
+  ],
+  "frictions": [
+    "The browser network logger only surfaced requests from the active tab, so the display preload path was corroborated with direct inspection of `packages/display/public/index.html` plus the live next-slide behavior instead of a captured background-tab request line.",
+    "Task-based flow delegation was unavailable because the Task tool returned `Invalid model: custom:GPT-5.4`, so the validator covered this flow directly."
+  ],
+  "blockers": [],
+  "summary": "Connection-state, responsive layout, HMR, live display rendering, theme propagation, and display-preload wiring all remained intact across the decomposed control-panel and display surfaces."
+}

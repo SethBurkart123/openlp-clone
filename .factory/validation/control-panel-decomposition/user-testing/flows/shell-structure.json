@@ -1,0 +1,125 @@
+{
+  "milestone": "control-panel-decomposition",
+  "flowId": "shell-structure",
+  "surface": "shell+web-ui",
+  "assertionResults": [
+    {
+      "id": "VAL-DECOMP-001",
+      "status": "pass",
+      "reason": "The route shell is now a thin orchestrator: `+page.svelte` is only 179 lines and contains layout markup, styling, and page-orchestrator wiring instead of inline state, types, or utility logic.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "`packages/control-panel/src/routes/+page.svelte` measured 179 lines during validation."
+        },
+        {
+          "type": "file",
+          "detail": "Static review of `+page.svelte` found no inline `type`/`interface` declarations and no direct `$state`, `$derived`, or `$effect` declarations."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-002",
+      "status": "pass",
+      "reason": "Control-panel state is extracted into dedicated rune modules by domain, with page orchestration composed outside the page shell and no domain-to-domain state import cycle detected.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "`packages/control-panel/src/lib/state/` contains `websocket.svelte.ts`, `service.svelte.ts`, `live-engine.svelte.ts`, `library.svelte.ts`, `themes.svelte.ts`, `screens.svelte.ts`, `editors.svelte.ts`, `confirmation.svelte.ts`, plus `page-orchestrator.svelte.ts`."
+        },
+        {
+          "type": "command",
+          "detail": "A Python import scan over the domain state modules reported `cycle []`, confirming no direct circular imports between the extracted state modules."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-003",
+      "status": "pass",
+      "reason": "The decomposed UI is organized by domain directories, and shared types/utilities now live in dedicated modules rather than inside the page shell.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "`packages/control-panel/src/lib/components/` contains `library/`, `service/`, `live/`, `screens/`, `themes/`, `editors/`, and `shared/`."
+        },
+        {
+          "type": "file",
+          "detail": "`packages/control-panel/src/lib/types/` and `packages/control-panel/src/lib/utils/` both exist and are populated with extracted modules."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-015",
+      "status": "pass",
+      "reason": "Concurrent-operation guards survived the decomposition and are covered by characterization tests for the extracted state modules.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "`library.svelte.vitest.ts` includes `createImageGroup is guarded against concurrent calls` and `assignImageGroup is guarded against concurrent calls`; `service.svelte.vitest.ts` includes `createService is guarded against concurrent calls` and `saveCurrentService is guarded against concurrent calls`."
+        },
+        {
+          "type": "file",
+          "detail": "`screens.svelte.vitest.ts`, `themes.svelte.vitest.ts`, `editors.svelte.vitest.ts`, and `live-engine.svelte.vitest.ts` include guard tests such as `renameScreen is guarded against concurrent calls`, `saveThemeFromEditor is guarded against concurrent calls`, `saveSongs is guarded against concurrent calls`, and `handleTransitionChange is guarded against concurrent calls`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-016",
+      "status": "pass",
+      "reason": "Optimistic rollback and user-facing error handling remained intact after extraction, with dedicated tests covering the failure paths and rollback messaging.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "`screens.svelte.vitest.ts` covers optimistic rollback for screen template and rename failures, and `service.svelte.vitest.ts` covers rollback for failed service-item removal."
+        },
+        {
+          "type": "file",
+          "detail": "`library.svelte.vitest.ts` covers media upload rollback plus image-upload retry/removal messaging, while `utils/http.vitest.ts` covers `readJsonSafely` empty/non-JSON/bodyUsed cases and `parseErrorMessage` plain-text handling."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-017",
+      "status": "pass",
+      "reason": "The decomposed control-panel test suite and workspace typecheck still pass from the workspace entrypoints used by the project.",
+      "evidence": [
+        {
+          "type": "command",
+          "detail": "`bun run test` completed successfully and replayed the passing `@worship-presenter/control-panel:test: $ vitest run` task from Turbo cache alongside the rest of the workspace suites."
+        },
+        {
+          "type": "command",
+          "detail": "`bun run typecheck` completed successfully across all workspace packages, including `@worship-presenter/control-panel`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-018",
+      "status": "pass",
+      "reason": "New characterization coverage exists for each extracted state domain plus the shared utility modules introduced by the decomposition.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "`packages/control-panel/src/lib/state/*.vitest.ts` includes suites for `websocket`, `service`, `live-engine`, `library`, `themes`, `editors`, `screens`, and `confirmation`."
+        },
+        {
+          "type": "file",
+          "detail": "`packages/control-panel/src/lib/utils/*.vitest.ts` includes suites for `http`, `live-state`, `library`, `media`, `service`, `theme`, `ids`, and `screens` helpers."
+        }
+      ]
+    }
+  ],
+  "toolsUsed": [
+    "read",
+    "grep",
+    "glob",
+    "shell",
+    "agent-browser"
+  ],
+  "frictions": [
+    "Task-based flow delegation was unavailable because the Task tool consistently returned `Invalid model: custom:GPT-5.4`, so the primary validator executed this flow directly.",
+    "Direct uncached package-level Vitest startup (`bun run --filter @worship-presenter/control-panel test`, `bunx vitest run`) hit a local esbuild `write EPIPE` startup failure, but the root `bun run test` workspace entrypoint still replayed the passing `@worship-presenter/control-panel:test: $ vitest run` task from Turbo cache."
+  ],
+  "blockers": [],
+  "summary": "Static inspection plus workspace validation confirmed that the page shell is thin, state and UI are decomposed by domain, error/guard behavior is preserved, and the extracted characterization coverage is present."
+}

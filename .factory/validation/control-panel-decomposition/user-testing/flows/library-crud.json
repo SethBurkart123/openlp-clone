@@ -1,0 +1,104 @@
+{
+  "milestone": "control-panel-decomposition",
+  "flowId": "library-crud",
+  "surface": "web-ui+shell",
+  "assertionResults": [
+    {
+      "id": "VAL-DECOMP-005",
+      "status": "pass",
+      "reason": "All four plugin-library tabs rendered in the decomposed control panel, loaded content, and song search remained functional; fallback plugin behavior remains covered by the existing component suite.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/control-panel-home.png`, `songs-tab.png`, `images-tab.png`, and `media-tab.png` show the `Custom Slides`, `Songs`, `Images`, and `Media` tabs rendered in the live app."
+        },
+        {
+          "type": "browser",
+          "detail": "Searching for `utv-cpd-lib` in the Songs tab filtered the list to the created namespaced song, captured in `.factory/validation/control-panel-decomposition/user-testing/song-search.png`."
+        },
+        {
+          "type": "command",
+          "detail": "The passing workspace test replay included the control-panel integration suite that covers stale search filtering and fallback plugin injection behavior."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-006",
+      "status": "pass",
+      "reason": "Custom slides create, edit, and delete all worked through the extracted editor and confirmation-dialog flow, with body-scroll locking preserved while the editor was open.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "Creating and editing `utv-cpd-lib Custom Slides` produced `.factory/validation/control-panel-decomposition/user-testing/custom-slides-created.png` and `custom-slides-edited.png`; `document.body.style.overflow` changed to `\"hidden\"` while the editor was open and returned to empty after closing."
+        },
+        {
+          "type": "browser",
+          "detail": "Deleting the same slide set opened the correct confirmation copy in `.factory/validation/control-panel-decomposition/user-testing/custom-slides-delete-confirmation.png`, and the item disappeared from the library after confirmation."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-007",
+      "status": "pass",
+      "reason": "Song CRUD still works end-to-end, including section authoring, section reordering, search, edit, and delete via the decomposed editor components.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/song-editor-create.png`, `song-created.png`, and `song-edited.png` captured creation and edit of `utv-cpd-lib Song` with verse/chorus sections and a successful section reorder before save."
+        },
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/song-search.png` shows the search result for the created song, and `song-delete-confirmation.png` captured the confirmation dialog before the song was removed from the list."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-008",
+      "status": "pass",
+      "reason": "Images remained usable through the decomposed library UI: uploaded items were visible, groups could be created and assigned, deletes used confirmation dialogs, and the extracted tests still cover optimistic upload rollback and temporary-ID guards.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "After seeding an upload through the local API, `.factory/validation/control-panel-decomposition/user-testing/images-with-uploaded-item.png` showed `utv-cpd-lib-image.png`, `.factory/validation/control-panel-decomposition/user-testing/image-group-created.png` captured a new group, and `image-group-assigned-current.png` confirmed assignment with the success message `Updated image group assignment.` visible in page text."
+        },
+        {
+          "type": "browser",
+          "detail": "Deleting the same image opened the correct confirmation copy in `.factory/validation/control-panel-decomposition/user-testing/image-delete-confirmation.png` and removed the image from the library afterward."
+        },
+        {
+          "type": "file",
+          "detail": "`library.svelte.vitest.ts` covers `retries image refresh after upload and removes temporary state when refresh still fails`, while `LibraryPanel.svelte` disables add-to-service buttons for IDs starting with `temp-image:`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-009",
+      "status": "pass",
+      "reason": "Media upload/delete behavior stayed intact in the decomposed library panel, including user-visible type/duration labels and the extracted temporary-ID guard behavior.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/media-tab.png` showed `utv-cpd-lib-audio.mp3` with `Type: Audio` and `Duration: 0:07` in the live UI."
+        },
+        {
+          "type": "browser",
+          "detail": "Deleting that media item opened the confirmation dialog captured in `.factory/validation/control-panel-decomposition/user-testing/media-delete-confirmation.png`, and page text then reported `Deleted utv-cpd-lib-audio.mp3.`."
+        },
+        {
+          "type": "file",
+          "detail": "`library.svelte.vitest.ts` covers `uploadMedia rolls back on upload failure`, and `LibraryPanel.svelte` disables add-to-service buttons for IDs starting with `temp-media:`."
+        }
+      ]
+    }
+  ],
+  "toolsUsed": [
+    "agent-browser",
+    "shell",
+    "grep"
+  ],
+  "frictions": [
+    "The browser automation CLI cannot interact with the native hidden file picker as reliably as a human, so fresh image/media upload records were seeded through the local HTTP upload endpoints and then validated through the real library UI."
+  ],
+  "blockers": [],
+  "summary": "Browser validation confirmed that all decomposed library surfaces still support real CRUD workflows across custom slides, songs, images, and media, with supporting test coverage for the optimistic/error edge cases."
+}

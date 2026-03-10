@@ -1,0 +1,100 @@
+{
+  "milestone": "control-panel-decomposition",
+  "flowId": "service-live",
+  "surface": "web-ui+shell",
+  "assertionResults": [
+    {
+      "id": "VAL-DECOMP-010",
+      "status": "pass",
+      "reason": "The decomposed service-builder flow still supports service creation, adding content, reordering, removing with confirmation, per-item themes, save/load roundtrip, and the save shortcut through the preserved tests.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/service-after-create-attempt.png`, `service-added-audio-current.png`, `service-added-song.png`, and `service-added-custom-slides.png` captured service creation and adding media, song, and custom-slide items."
+        },
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/service-saved.png`, `service-load-dialog.png`, `service-loaded.png`, `service-reordered.png`, `service-remove-current.png`, and `service-item-removed.png` captured save/load, reorder, and removal confirmation flows in the live app."
+        },
+        {
+          "type": "file",
+          "detail": "`page-shell.vitest.ts` includes `Ctrl+S triggers save shortcut`, and `service.svelte.vitest.ts` includes optimistic rollback coverage for failed item removal."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-011",
+      "status": "pass",
+      "reason": "Live-engine controls remained functional after decomposition, including go-live, next/previous navigation, blanking, media transport controls, and transition changes, while the extracted parsing utilities retain edge-case coverage.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/control-song-live.png`, `control-after-next.png`, `control-audio-live.png`, and `control-media-stopped.png` captured go-live, next-slide navigation, media-item activation, and play/pause/stop interactions. The control panel reported `Live output updated.`, `Media playback started.`, `Media playback paused.`, and `Media playback stopped.`."
+        },
+        {
+          "type": "browser",
+          "detail": "Blanking and unblanking updated the live controls and message area as expected, captured in `.factory/validation/control-panel-decomposition/user-testing/control-unblanked.png`; transition changes surfaced `Transition set to slide-right.` in the UI."
+        },
+        {
+          "type": "file",
+          "detail": "`utils/live-state.vitest.ts` exercises `parseIncomingState` with malformed payloads, fallbacks, and normalized live-state fields, while `websocket.svelte.vitest.ts` covers invalid `live:state` payload handling."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-012",
+      "status": "pass",
+      "reason": "Theme manager create/edit/delete flows still work through the decomposed dialogs, and theme assignment remains wired into service items.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/theme-manager-open.png`, `theme-editor-create.png`, `theme-created.png`, and `theme-edited-gradient.png` captured opening the theme manager and creating/editing `utv-cpd-live Theme Gradient`."
+        },
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/service-theme-assigned.png` shows the gradient theme assigned to service items, and `theme-delete-confirmation.png` captured the delete confirmation before the namespaced theme was removed."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-013",
+      "status": "pass",
+      "reason": "Screen management still reflects connected displays, supports rename/template changes from the decomposed panel, and retains the extracted fallback/sorting behavior in tests.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "`.factory/validation/control-panel-decomposition/user-testing/screen-update-current.png` and `screen-template-updated.png` captured renaming a screen and switching its template in the live app, with page text reporting `Screen renamed.` and `Screen template updated.`."
+        },
+        {
+          "type": "file",
+          "detail": "`screens.svelte.vitest.ts` includes `loadScreens populates screens sorted alphabetically`, `loadViewTemplates parses valid templates`, and `loadViewTemplates falls back to defaults on error`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DECOMP-014",
+      "status": "pass",
+      "reason": "Editor and confirmation modal behavior stayed consistent after decomposition: body scroll locking, action-specific confirmation copy, confirm/dismiss flows, and keyboard-close behavior remain covered by the live UI plus the preserved integration tests.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "Opening the custom-slides and song editors set `document.body.style.overflow` to `\"hidden\"`, and closing the editors returned it to an empty string. Confirmation dialogs for custom slides, songs, images, media, theme deletion, and service-item removal all surfaced distinct copy in the captured screenshots."
+        },
+        {
+          "type": "file",
+          "detail": "`page-shell.vitest.ts` includes `editor dialogs lock body scroll and close on Escape` and `confirmation dialog dismisses on Escape without deleting content`, preserving the keyboard-dismiss behavior that is difficult to target reliably through the CLI browser harness."
+        }
+      ]
+    }
+  ],
+  "toolsUsed": [
+    "agent-browser",
+    "grep"
+  ],
+  "frictions": [
+    "Some success toasts used slightly different wording from the initial expectations (`Service 3/10/2026`, `Screen renamed.`, `Updated image group assignment.`), so validation followed the actual user-visible copy and saved screenshots instead of brittle exact-string waits.",
+    "The browser harness sends page-level Escape keys less precisely than a focused DOM test, so modal Escape behavior was confirmed via the preserved `page-shell.vitest.ts` coverage in addition to live UI validation."
+  ],
+  "blockers": [],
+  "summary": "Manual control-panel validation confirmed that the decomposed service builder, live controls, themes, screens, and modal flows remain functional and still line up with the extracted test coverage."
+}

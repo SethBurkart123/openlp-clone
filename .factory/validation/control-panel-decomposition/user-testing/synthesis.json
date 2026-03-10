@@ -1,0 +1,41 @@
+{
+  "milestone": "control-panel-decomposition",
+  "round": 1,
+  "status": "pass",
+  "assertionsSummary": {
+    "total": 24,
+    "passed": 24,
+    "failed": 0,
+    "blocked": 0
+  },
+  "passedAssertions": [
+    "VAL-CROSS-004",
+    "VAL-CROSS-005",
+    "VAL-CROSS-006",
+    "VAL-CROSS-007",
+    "VAL-CROSS-008",
+    "VAL-DECOMP-001",
+    "VAL-DECOMP-002",
+    "VAL-DECOMP-003",
+    "VAL-DECOMP-004",
+    "VAL-DECOMP-005",
+    "VAL-DECOMP-006",
+    "VAL-DECOMP-007",
+    "VAL-DECOMP-008",
+    "VAL-DECOMP-009",
+    "VAL-DECOMP-010",
+    "VAL-DECOMP-011",
+    "VAL-DECOMP-012",
+    "VAL-DECOMP-013",
+    "VAL-DECOMP-014",
+    "VAL-DECOMP-015",
+    "VAL-DECOMP-016",
+    "VAL-DECOMP-017",
+    "VAL-DECOMP-018",
+    "VAL-DECOMP-019"
+  ],
+  "failedAssertions": [],
+  "blockedAssertions": [],
+  "appliedUpdates": [],
+  "previousRound": null
+}
