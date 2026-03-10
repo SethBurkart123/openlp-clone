@@ -9,6 +9,7 @@
   import LiveControls from "$lib/components/live/LiveControls.svelte";
   import EditorDialogHost from "$lib/components/editors/EditorDialogHost.svelte";
   import ConfirmationDialog from "$lib/components/shared/ConfirmationDialog.svelte";
+  import OnboardingChecklist from "$lib/components/shared/OnboardingChecklist.svelte";
   import ThemeManagerDialog from "$lib/components/themes/ThemeManagerDialog.svelte";
   import { mediaPluginId } from "$lib/utils/constants";
   import { createPageOrchestrator } from "$lib/state/page-orchestrator.svelte";
@@ -22,6 +23,7 @@
     serviceState,
     themesState,
     confirmationState,
+    onboardingState,
     handleDeleteTheme,
     handleSelectServiceItem,
     handleGoLive,
@@ -52,6 +54,14 @@
   {/if}
 
   <EditorDialogHost state={editorsState} />
+
+  <div class="onboarding-slot">
+    <OnboardingChecklist
+      onboarding={onboardingState}
+      onCreateService={() => serviceState.createService()}
+      onGoLive={handleGoLive}
+    />
+  </div>
 
   <main class="layout">
     <LibraryDomain
@@ -163,6 +173,14 @@
         "screens screens"
         "controls controls";
     }
+  }
+
+  .onboarding-slot {
+    padding: 0.85rem 0.85rem 0;
+  }
+
+  .onboarding-slot:empty {
+    display: none;
   }
 
   @media (max-width: 760px) {

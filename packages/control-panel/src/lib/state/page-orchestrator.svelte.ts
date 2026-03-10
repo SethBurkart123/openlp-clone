@@ -6,6 +6,7 @@ import { createScreensState, type ScreensState } from "$lib/state/screens.svelte
 import { createThemesState, type ThemesState } from "$lib/state/themes.svelte";
 import { createServiceState, type ServiceState } from "$lib/state/service.svelte";
 import { createLiveEngineState, type LiveEngineState } from "$lib/state/live-engine.svelte";
+import { createOnboardingState, type OnboardingState } from "$lib/state/onboarding.svelte";
 import type { ControlLiveState } from "$lib/types/live";
 
 export interface PageOrchestrator {
@@ -17,6 +18,7 @@ export interface PageOrchestrator {
   serviceState: ServiceState;
   themesState: ThemesState;
   confirmationState: ConfirmationState;
+  onboardingState: OnboardingState;
   handleDeleteTheme: (themeId: string) => void;
   handleSelectServiceItem: (itemId: string) => void;
   handleGoLive: () => void;
@@ -154,6 +156,16 @@ export const createPageOrchestrator = (): PageOrchestrator => {
     liveEngineState.handleMediaStop(websocketState.liveState);
   };
 
+  // --- Onboarding (depends on cross-domain handlers above) ---
+
+  const onboardingState = createOnboardingState({
+    getCurrentService: () => serviceState.currentService,
+    getScreens: () => screensState.screens,
+    getIsLive: () => websocketState.liveState.state === "live",
+    onCreateService: () => serviceState.createService(),
+    onGoLive: () => handleGoLive()
+  });
+
   // --- Lifecycle effects (bound to the calling component) ---
 
   $effect(() => {
@@ -188,6 +200,7 @@ export const createPageOrchestrator = (): PageOrchestrator => {
     serviceState,
     themesState,
     confirmationState,
+    onboardingState,
     handleDeleteTheme,
     handleSelectServiceItem,
     handleGoLive,
