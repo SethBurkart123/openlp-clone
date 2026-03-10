@@ -7,6 +7,12 @@ const repoRoot = import.meta.dir;
 const readText = (relativePath: string) => readFileSync(join(repoRoot, relativePath), "utf8");
 const readJson = <T>(relativePath: string): T => JSON.parse(readText(relativePath)) as T;
 
+const resolveBuildTsconfigPath = (buildScript: string): string | null => {
+  const match = buildScript.match(/tsc -p\s+(\S+)/);
+
+  return match ? match[1] : null;
+};
+
 const hasBuildSurface = (relativeDir: string): boolean => {
   if (existsSync(join(repoRoot, relativeDir, "vite.config.ts"))) {
     return true;
@@ -147,6 +153,37 @@ describe("developer tooling configuration", () => {
 
     expect(buildablePackages).toContain("packages/control-panel");
     expect(buildablePackages.length).toBeGreaterThan(1);
+  });
+
+  test("tsc-based package builds keep test files out of dist outputs", () => {
+    for (const packageJsonPath of listWorkspacePackageJsonPaths()) {
+      const packageJson = readJson<{ scripts?: Record<string, string> }>(packageJsonPath);
+      const packageDir = packageJsonPath.replace(/\/package\.json$/, "");
+      const buildScript = packageJson.scripts?.build;
+
+      if (!buildScript?.startsWith("tsc -p ") || !hasTestFiles(packageDir)) {
+        continue;
+      }
+
+      const buildTsconfigPath = resolveBuildTsconfigPath(buildScript);
+
+      expect(buildTsconfigPath).toBe("tsconfig.build.json");
+
+      const buildTsconfig = readJson<{
+        include?: string[];
+        exclude?: string[];
+      }>(join(packageDir, buildTsconfigPath!));
+
+      const excludes = buildTsconfig.exclude ?? [];
+      const includes = buildTsconfig.include ?? [];
+
+      expect(
+        excludes.some((pattern) => pattern.includes(".test.")) ||
+          excludes.some((pattern) => pattern.includes(".vitest.")) ||
+          excludes.some((pattern) => pattern.startsWith("test/")) ||
+          includes.every((pattern) => !pattern.startsWith("test/"))
+      ).toBe(true);
+    }
   });
 
   test("control-panel test script uses the Node-backed Vitest entrypoint", () => {

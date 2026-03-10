@@ -12,7 +12,7 @@
     "@worship-presenter/core": "workspace:*"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json --noEmit false",
+    "build": "tsc -p tsconfig.build.json --noEmit false",
     "test": "bun test ./src/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "bun run typecheck"

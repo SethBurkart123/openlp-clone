@@ -2,11 +2,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { eq } from "drizzle-orm";
 import type { BackgroundGradient } from "@worship-presenter/core";
 import { themes } from "../src/db/schema";
 import { createDatabaseConnection, closeDatabaseConnection } from "../src/db/client";
-import { initializeDatabase, runMigrations } from "../src/db/migrate";
+import { DEFAULT_DB_PATH, DEFAULT_MIGRATIONS_FOLDER, initializeDatabase, resolveRuntimePaths, runMigrations } from "../src/db/migrate";
 
 const testArtifacts: Array<{ dir: string; close: () => void }> = [];
 
@@ -24,6 +25,22 @@ afterEach(() => {
 });
 
 describe("database migrations and CRUD", () => {
+  test("runtime path resolution stays anchored to the package root from src and dist urls", () => {
+    const sourceModuleUrl = pathToFileURL(join(import.meta.dir, "../src/db/migrate.ts")).href;
+    const distModuleUrl = pathToFileURL(join(import.meta.dir, "../dist/src/db/migrate.js")).href;
+
+    const sourcePaths = resolveRuntimePaths(sourceModuleUrl);
+    const distPaths = resolveRuntimePaths(distModuleUrl);
+
+    expect(sourcePaths.databasePath).toBe(DEFAULT_DB_PATH);
+    expect(sourcePaths.migrationsFolder).toBe(DEFAULT_MIGRATIONS_FOLDER);
+    expect(existsSync(sourcePaths.migrationsFolder)).toBe(true);
+    expect(distPaths.packageRoot).toBe(sourcePaths.packageRoot);
+    expect(distPaths.repoRoot).toBe(sourcePaths.repoRoot);
+    expect(distPaths.databasePath).toBe(sourcePaths.databasePath);
+    expect(distPaths.migrationsFolder).toBe(sourcePaths.migrationsFolder);
+  });
+
   test("initializeDatabase creates sqlite file and themes table", () => {
     const { dir, dbPath } = createTempDbPath();
     const connection = initializeDatabase(dbPath);

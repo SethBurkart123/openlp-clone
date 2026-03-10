@@ -1,12 +1,41 @@
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { createDatabaseConnection, type DatabaseConnection } from "./client";
 
-const defaultDbPath = fileURLToPath(new URL("../../../../data/app.sqlite", import.meta.url));
-const defaultMigrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
+const findPackageRoot = (moduleUrl: string): string => {
+  let currentDir = dirname(fileURLToPath(moduleUrl));
 
-export const DEFAULT_DB_PATH = defaultDbPath;
-export const DEFAULT_MIGRATIONS_FOLDER = defaultMigrationsFolder;
+  while (!existsSync(join(currentDir, "package.json"))) {
+    const parentDir = dirname(currentDir);
+
+    if (parentDir === currentDir) {
+      throw new Error(`Unable to resolve package root from ${moduleUrl}`);
+    }
+
+    currentDir = parentDir;
+  }
+
+  return currentDir;
+};
+
+export const resolveRuntimePaths = (moduleUrl: string) => {
+  const packageRoot = findPackageRoot(moduleUrl);
+  const repoRoot = resolve(packageRoot, "..", "..");
+
+  return {
+    packageRoot,
+    repoRoot,
+    databasePath: join(repoRoot, "data", "app.sqlite"),
+    migrationsFolder: join(packageRoot, "drizzle")
+  };
+};
+
+const runtimePaths = resolveRuntimePaths(import.meta.url);
+
+export const DEFAULT_DB_PATH = runtimePaths.databasePath;
+export const DEFAULT_MIGRATIONS_FOLDER = runtimePaths.migrationsFolder;
 
 export const runMigrations = (
   connection: DatabaseConnection,
