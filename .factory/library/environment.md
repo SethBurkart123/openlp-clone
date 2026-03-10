@@ -23,4 +23,5 @@ Environment variables, external dependencies, and setup notes.
 - Use `bun run --filter @worship-presenter/control-panel test` when you need a narrower frontend-only test loop.
 
 ## Service Lifecycle Gotcha
-- `bun run dev:server` ultimately spawns a `bun --hot src/index.ts` child. The manifest stop command (`lsof -ti :4100 | xargs kill`) can leave that child listening on port `4100`; if that happens, also kill the session-started server PID tree directly to complete cleanup before restarting.
+- `bun run dev:server` ultimately spawns a `bun --hot src/index.ts` child under the repo root/package-server working directories.
+- Stop the local server with the manifest command (`python3 ./.factory/scripts/stop-dev-server.py 4100` via `.factory/services.yaml`), not a raw `lsof | kill` one-liner; the helper walks the repo-local Bun wrapper chain, sends `SIGTERM`, then falls back to `SIGKILL` so port `4100` is fully released before the next restart.

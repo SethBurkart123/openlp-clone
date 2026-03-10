@@ -119,8 +119,10 @@ describe("developer tooling configuration", () => {
     expect(servicesManifest).toContain("setup:");
     expect(servicesManifest).toContain("bun run dev:server");
     expect(servicesManifest).toContain("bun run dev:control-panel");
+    expect(servicesManifest).toContain("python3 ./.factory/scripts/stop-dev-server.py 4100");
     expect(servicesManifest).toContain("http://localhost:4100/health");
     expect(servicesManifest).toContain("http://localhost:4101");
+    expect(servicesManifest).not.toContain("lsof -ti :4100 | xargs kill");
   });
 
   test("buildable workspace packages expose turbo-compatible build, test, and lint scripts", () => {

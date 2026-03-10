@@ -15,7 +15,7 @@ commands:
 services:
   server:
     start: bun run dev:server
-    stop: lsof -ti :4100 | xargs kill 2>/dev/null || true
+    stop: python3 ./.factory/scripts/stop-dev-server.py 4100
     healthcheck: curl -sf http://localhost:4100/health
     port: 4100
     depends_on: []
