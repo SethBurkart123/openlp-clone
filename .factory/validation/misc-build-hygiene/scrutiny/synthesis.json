@@ -1,0 +1,52 @@
+{
+  "milestone": "misc-build-hygiene",
+  "round": 1,
+  "status": "pass",
+  "validatorsRun": {
+    "test": {
+      "passed": true,
+      "command": "bun run test",
+      "exitCode": 0
+    },
+    "typecheck": {
+      "passed": true,
+      "command": "bun run typecheck",
+      "exitCode": 0
+    },
+    "lint": {
+      "passed": true,
+      "command": "bun run lint",
+      "exitCode": 0
+    }
+  },
+  "reviewsSummary": {
+    "total": 4,
+    "passed": 4,
+    "failed": 0,
+    "failedFeatures": []
+  },
+  "blockingIssues": [],
+  "appliedUpdates": [
+    {
+      "target": "library",
+      "description": "Updated `.factory/library/environment.md` to reflect that bare repo-root `bun test` now passes after the misc-build-hygiene fixes, while preserving `bun run test` as the milestone validation command because it still covers `tooling-config.test.ts` and the Turbo workspace suites.",
+      "sourceFeature": "misc-bare-bun-test-dist-discovery-hygiene"
+    }
+  ],
+  "suggestedGuidanceUpdates": [
+    {
+      "target": "scrutiny-feature-reviewer droid",
+      "suggestion": "Fix the reviewer droid model configuration so Task launches stop failing with `Invalid model: custom:GPT-5.4`; until then, scrutiny validators must keep falling back to direct manual review artifact generation.",
+      "evidence": "This scrutiny run attempted to launch all four `scrutiny-feature-reviewer` subagents for the misc-build-hygiene milestone, and every launch failed immediately with the same model-resolution error even though `gpt-5.4` is available as a built-in model. AGENTS fallback guidance allowed equivalent manual reviews, but the intended parallel reviewer workflow remains broken.",
+      "isSystemic": true
+    },
+    {
+      "target": "infra-worker skill",
+      "suggestion": "Clarify step 3 so warning-only or other behavior-preserving hygiene tasks may rely on existing characterization coverage plus full validators instead of forcing new artificial failing tests.",
+      "evidence": "The `misc-build-warning-cleanup` review found the worker had to deviate from the current infra-worker test-first wording because the task only removed build warnings in already-covered code paths. Existing targeted Vitest coverage plus full workspace build/test/typecheck/lint validation provided honest evidence, but the current skill text still makes that path look like a procedural exception.",
+      "isSystemic": true
+    }
+  ],
+  "rejectedObservations": [],
+  "previousRound": null
+}

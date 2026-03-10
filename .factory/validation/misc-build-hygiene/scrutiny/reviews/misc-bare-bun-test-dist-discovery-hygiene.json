@@ -1,0 +1,21 @@
+{
+  "featureId": "misc-bare-bun-test-dist-discovery-hygiene",
+  "reviewedAt": "2026-03-10T22:52:35Z",
+  "commitId": "9e473b59c4a8ab5014634e598007434b46cd0ef1",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "The feature closes the raw `bun test` trap from both sides of the failure: build outputs no longer emit test files into dist, and the server migration path logic now resolves correctly from either src or dist execution roots. The regression tests are aligned with the feature's intent, and the current repo state still satisfies the expected behavior because raw `bun test` now passes cleanly.",
+    "issues": []
+  },
+  "sharedStateObservations": [
+    {
+      "area": "library",
+      "observation": "`.factory/library/environment.md` still describes bare repo-root `bun test` as a known failing path, but this feature fixed that behavior and the command now passes in the current repo state.",
+      "evidence": "The Validation Workflow section of `.factory/library/environment.md` still says bare `bun test` rediscovers `packages/server/dist/test/*.js` and fails on migration resolution, while commit `9e473b59c4a8ab5014634e598007434b46cd0ef1` adds dedicated build tsconfigs plus runtime path resolution in `packages/server/src/db/migrate.ts`; this scrutiny run's `bun test` check passed with 196 tests and no dist rediscovery failure."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Pass. I reviewed the handoff, transcript skeleton, and commit 9e473b59c4a8ab5014634e598007434b46cd0ef1. The implementation directly fixes the documented dist-test rediscovery problem, adds targeted regression coverage, and preserves the configured workspace test flow. The only follow-up I found is stale shared-state documentation that still claims bare `bun test` is broken."
+}
