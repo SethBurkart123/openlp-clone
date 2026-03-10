@@ -36,14 +36,14 @@ Before writing any code, plan what files need to be created/modified. For infras
 
 ### 3. Choose the Right Validation Strategy
 
-For executable infrastructure changes, write failing tests BEFORE implementation:
+For executable infrastructure changes that introduce or alter meaningful runtime behavior, write failing tests BEFORE implementation:
 - Use `bun test` for all backend/core packages
 - Use `vitest` for SvelteKit control panel components
 - Test the public API surface of the module
 - Cover expected behaviors from the feature spec
 - Run tests to confirm they fail: `bun test <path>`
 
-For docs-only or configuration-only features with no meaningful new executable surface, skip forced TDD and instead define the smallest honest verification plan up front (for example smoke checks, command validation, and cross-checking docs against the real repo state). Record that choice explicitly in the handoff.
+For docs-only, configuration-only, or warning-cleanup features with no meaningful new executable surface, skip forced TDD and instead define the smallest honest verification plan up front (for example existing characterization coverage, command validation, full validators, and cross-checking the real repo state). Record that choice explicitly in the handoff.
 
 ### 4. Implement
 
