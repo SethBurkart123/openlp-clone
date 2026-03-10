@@ -1,0 +1,15 @@
+{
+  "featureId": "display-connection-overlay-and-recovery",
+  "reviewedAt": "2026-03-10T08:43:42Z",
+  "commitId": "4fb0e6b2979c11504984b7d35e854c6a60e3505b",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "The display runtime now exposes a prominent recovery overlay without disturbing the existing render/cache/live-state pipeline. The overlay state is driven from the same WebSocket lifecycle used for status text, includes retry countdown and attempt information, and hides via `data-hidden` as soon as a connection is re-established. The mobile media query and cleanup of reconnect/countdown timers also align with the feature requirements.",
+    "issues": []
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": null,
+  "summary": "Pass. I reviewed the transcript skeleton and commit `4fb0e6b2979c11504984b7d35e854c6a60e3505b`, then inspected the updated `packages/display/public/index.html` and related display-route tests. The connection overlay and recovery behavior are implemented coherently and do not expose blocking issues in code review."
+}

@@ -1,0 +1,40 @@
+{
+  "milestone": "display-connection-ux",
+  "round": 1,
+  "status": "pass",
+  "validatorsRun": {
+    "test": {
+      "passed": true,
+      "command": "bun run test",
+      "exitCode": 0
+    },
+    "typecheck": {
+      "passed": true,
+      "command": "bun run typecheck",
+      "exitCode": 0
+    },
+    "lint": {
+      "passed": true,
+      "command": "bun run lint",
+      "exitCode": 0
+    }
+  },
+  "reviewsSummary": {
+    "total": 4,
+    "passed": 4,
+    "failed": 0,
+    "failedFeatures": []
+  },
+  "blockingIssues": [],
+  "appliedUpdates": [],
+  "suggestedGuidanceUpdates": [
+    {
+      "target": "scrutiny-feature-reviewer droid",
+      "suggestion": "Fix the reviewer droid model configuration so Task launches stop failing with `Invalid model: custom:GPT-5.4`; until then, scrutiny validators must keep falling back to direct manual review artifact generation.",
+      "evidence": "This scrutiny run attempted to launch all four `scrutiny-feature-reviewer` subagents for the display-connection-ux milestone, and every launch failed immediately with the same model-resolution error despite `gpt-5.4` being available as a built-in model. AGENTS fallback guidance allowed equivalent manual reviews, but the intended parallel reviewer workflow is still broken.",
+      "isSystemic": true
+    }
+  ],
+  "rejectedObservations": [],
+  "previousRound": null
+}
