@@ -12,7 +12,8 @@
     "lint": "bun run typecheck"
   },
   "dependencies": {
-    "@worship-presenter/core": "workspace:*"
+    "@worship-presenter/core": "workspace:*",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0.6",
@@ -20,6 +21,7 @@
     "@sveltejs/vite-plugin-svelte": "^6.2.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/svelte": "^5.3.1",
+    "@types/qrcode": "^1.5.6",
     "jsdom": "^28.1.0",
     "svelte": "^5.43.3",
     "svelte-check": "^4.3.1",

@@ -16,6 +16,10 @@ export default defineConfig({
         target: "ws://localhost:4100",
         ws: true,
         changeOrigin: true
+      },
+      "/display": {
+        target: "http://localhost:4100",
+        changeOrigin: true
       }
     }
   },

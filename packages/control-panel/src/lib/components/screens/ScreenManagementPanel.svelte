@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ScreenSummary, ViewTemplateOption } from "$lib/types";
+  import DisplayConnectionInfo from "./DisplayConnectionInfo.svelte";
 
   interface Props {
     screens: ScreenSummary[];
@@ -202,7 +203,7 @@
   {#if screens.length === 0}
     <div class="empty-state">
       <p class="title">No display screens yet.</p>
-      <p>Open a display window to register a screen.</p>
+      <DisplayConnectionInfo />
     </div>
   {:else}
     <ul class="screen-list" role="list">

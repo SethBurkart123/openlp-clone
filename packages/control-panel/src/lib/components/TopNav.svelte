@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ControlConnectionStatus } from "$lib/types";
+  import { getDisplayUrl } from "$lib/utils/display-url";
 
   interface Props {
     appName?: string;
@@ -32,6 +33,10 @@
   const statusClass = $derived.by(() =>
     connectionStatus === "connected" ? "status-connected" : "status-pending"
   );
+
+  const handleConnectDisplay = () => {
+    window.open(getDisplayUrl(), "_blank", "noopener,noreferrer");
+  };
 </script>
 
 <header class="top-nav">
@@ -42,6 +47,9 @@
 
   <div class="actions">
     <span class={`status-pill ${statusClass}`}>{connectionStatusLabel}</span>
+    <button type="button" class="connect-display-button" aria-label="Connect display" onclick={handleConnectDisplay}>
+      Connect Display
+    </button>
     <button type="button" class="settings-button" aria-label="Open settings" onclick={() => onOpenSettings?.()}>
       Settings
     </button>
@@ -94,6 +102,22 @@
     color: #fcd34d;
     background: #422006;
     border-color: #78350f;
+  }
+
+  .connect-display-button {
+    background: #1d4ed8;
+    color: #f0f9ff;
+    border: 1px solid #2563eb;
+    border-radius: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 150ms ease;
+  }
+
+  .connect-display-button:hover {
+    background: #2563eb;
   }
 
   .settings-button {
