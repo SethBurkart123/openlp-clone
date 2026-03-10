@@ -233,4 +233,272 @@ describe("createControlWebsocketState", () => {
     vi.advanceTimersByTime(1500);
     expect(MockWebSocket.instances).toHaveLength(1);
   });
+
+  test("generates a new client id when storage is null", () => {
+    const state = createControlWebsocketState({
+      storage: null,
+      location: {
+        protocol: "http:",
+        host: "localhost:4101"
+      },
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    state.start();
+
+    const socket = MockWebSocket.instances[0];
+    expect(socket?.url).toContain("clientId=control-");
+  });
+
+  test("uses wss protocol when location protocol is https", () => {
+    const state = createControlWebsocketState({
+      storage: createStorage(),
+      location: {
+        protocol: "https:",
+        host: "secure.example.com:8443"
+      },
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    state.start();
+
+    const socket = MockWebSocket.instances[0];
+    expect(socket?.url).toMatch(/^wss:/);
+    expect(socket?.url).toContain("secure.example.com");
+  });
+
+  test("sets connectionStatus to disconnected on socket error", () => {
+    const state = createControlWebsocketState({
+      storage: createStorage(),
+      location: {
+        protocol: "http:",
+        host: "localhost:4101"
+      },
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    state.start();
+
+    const socket = MockWebSocket.instances[0];
+    socket?.emitError();
+
+    expect(state.connectionStatus).toBe("disconnected");
+  });
+
+  test("does not reconnect if stop was called before reconnect timer fires", () => {
+    const state = createControlWebsocketState({
+      storage: createStorage(),
+      location: {
+        protocol: "http:",
+        host: "localhost:4101"
+      },
+      reconnectDelayMs: 1500,
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    state.start();
+
+    const socket = MockWebSocket.instances[0];
+    socket?.emitOpen();
+    socket?.emitClose();
+    expect(state.connectionStatus).toBe("reconnecting");
+
+    state.stop();
+    vi.advanceTimersByTime(2000);
+
+    expect(MockWebSocket.instances).toHaveLength(1);
+    expect(state.connectionStatus).toBe("disconnected");
+  });
+
+  test("ignores malformed JSON in websocket messages", () => {
+    const onScreensChanged = vi.fn();
+    const state = createControlWebsocketState({
+      onScreensChanged,
+      storage: createStorage(),
+      location: {
+        protocol: "http:",
+        host: "localhost:4101"
+      },
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    state.start();
+
+    const socket = MockWebSocket.instances[0];
+    socket?.emitOpen();
+
+    // Send malformed JSON - should not throw
+    socket?.emitMessage("{broken json");
+    socket?.emitMessage("");
+
+    expect(onScreensChanged).not.toHaveBeenCalled();
+    expect(state.connectionStatus).toBe("connected");
+  });
+
+  test("does not create a new socket if already open", () => {
+    const state = createControlWebsocketState({
+      storage: createStorage(),
+      location: {
+        protocol: "http:",
+        host: "localhost:4101"
+      },
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    state.start();
+
+    const socket = MockWebSocket.instances[0];
+    socket?.emitOpen();
+    expect(MockWebSocket.instances).toHaveLength(1);
+
+    // Calling start again should not create a second socket
+    state.start();
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  test("does not schedule duplicate reconnect timers on multiple close events", () => {
+    const state = createControlWebsocketState({
+      storage: createStorage(),
+      location: {
+        protocol: "http:",
+        host: "localhost:4101"
+      },
+      reconnectDelayMs: 1500,
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    state.start();
+
+    const socket = MockWebSocket.instances[0];
+    socket?.emitOpen();
+
+    // Emit close twice rapidly
+    socket?.emitClose();
+    socket?.emitClose();
+
+    vi.advanceTimersByTime(1500);
+
+    // Should only have created one reconnection attempt
+    expect(MockWebSocket.instances).toHaveLength(2);
+  });
+
+  test("handles storage.getItem throwing by generating a new id", () => {
+    const failingStorage = {
+      getItem(): string | null {
+        throw new Error("Storage access denied");
+      },
+      setItem(): void {
+        throw new Error("Storage write denied");
+      }
+    };
+
+    const state = createControlWebsocketState({
+      storage: failingStorage,
+      location: {
+        protocol: "http:",
+        host: "localhost:4101"
+      },
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    state.start();
+
+    const socket = MockWebSocket.instances[0];
+    expect(socket?.url).toContain("clientId=control-");
+  });
+
+  test("isConnected reflects the connection status correctly", () => {
+    const state = createControlWebsocketState({
+      storage: createStorage(),
+      location: {
+        protocol: "http:",
+        host: "localhost:4101"
+      },
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    expect(state.isConnected).toBe(false);
+
+    state.start();
+    expect(state.isConnected).toBe(false); // still connecting
+
+    const socket = MockWebSocket.instances[0];
+    socket?.emitOpen();
+    expect(state.isConnected).toBe(true);
+
+    state.stop();
+    expect(state.isConnected).toBe(false);
+  });
+
+  test("ignores unknown message types gracefully", () => {
+    const onScreensChanged = vi.fn();
+    const state = createControlWebsocketState({
+      onScreensChanged,
+      storage: createStorage(),
+      location: {
+        protocol: "http:",
+        host: "localhost:4101"
+      },
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    state.start();
+
+    const socket = MockWebSocket.instances[0];
+    socket?.emitOpen();
+
+    socket?.emitMessage({ type: "unknown:event", payload: {} });
+    socket?.emitMessage({ type: "system:heartbeat", payload: null });
+
+    expect(onScreensChanged).not.toHaveBeenCalled();
+    expect(state.connectionStatus).toBe("connected");
+  });
+
+  test("ignores live:state messages with null or invalid payload", () => {
+    const state = createControlWebsocketState({
+      storage: createStorage(),
+      location: {
+        protocol: "http:",
+        host: "localhost:4101"
+      },
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    state.start();
+
+    const socket = MockWebSocket.instances[0];
+    socket?.emitOpen();
+
+    const initialSlide = state.liveState.slide;
+
+    // live:state with null payload - should be ignored
+    socket?.emitMessage({ type: "live:state", payload: null });
+    expect(state.liveState.slide).toBe(initialSlide);
+
+    // live:state with invalid payload - should be ignored
+    socket?.emitMessage({ type: "live:state", payload: "not-an-object" });
+    expect(state.liveState.slide).toBe(initialSlide);
+  });
+
+  test("stop is idempotent when called twice", () => {
+    const state = createControlWebsocketState({
+      storage: createStorage(),
+      location: {
+        protocol: "http:",
+        host: "localhost:4101"
+      },
+      createWebSocket: (url) => new MockWebSocket(url) as unknown as WebSocket
+    });
+
+    state.start();
+
+    const socket = MockWebSocket.instances[0];
+    socket?.emitOpen();
+
+    state.stop();
+    state.stop(); // Should not throw
+
+    expect(state.connectionStatus).toBe("disconnected");
+    expect(socket?.closeCalls).toBe(1); // Only one close call
+  });
 });

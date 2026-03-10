@@ -15,4 +15,23 @@ describe("media utilities", () => {
     expect(isTempLibraryId("temp-media:123")).toBe(true);
     expect(isTempLibraryId("media:123")).toBe(false);
   });
+
+  test("normalizeMediaId handles edge cases", () => {
+    expect(normalizeMediaId(undefined)).toBeNull();
+    expect(normalizeMediaId("")).toBeNull();
+    expect(normalizeMediaId("   ")).toBeNull();
+    expect(normalizeMediaId("abc")).toBeNull();
+    expect(normalizeMediaId("media:")).toBeNull();
+    expect(normalizeMediaId("media:0")).toBe("0"); // 0 is a valid digit match
+    expect(normalizeMediaId("1")).toBe("1");
+    expect(normalizeMediaId("999")).toBe("999");
+    expect(normalizeMediaId(" 42 ")).toBe("42");
+  });
+
+  test("isTempLibraryId rejects non-temp identifiers", () => {
+    expect(isTempLibraryId("image:123")).toBe(false);
+    expect(isTempLibraryId("regular-id")).toBe(false);
+    expect(isTempLibraryId("")).toBe(false);
+    expect(isTempLibraryId("temp-video:1")).toBe(false);
+  });
 });

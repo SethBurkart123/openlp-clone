@@ -2,6 +2,112 @@ import { describe, expect, test, vi } from "vitest";
 import { createConfirmationState, getPendingConfirmationCopy } from "./confirmation.svelte";
 
 describe("confirmation state", () => {
+  test("returns null copy for null action", () => {
+    expect(getPendingConfirmationCopy(null)).toBeNull();
+  });
+
+  test("confirm with no pending action is a no-op", async () => {
+    const handlers = {
+      onDeleteSong: vi.fn(),
+      onRemoveServiceItem: vi.fn()
+    };
+    const state = createConfirmationState(handlers);
+
+    await state.confirm();
+
+    expect(handlers.onDeleteSong).not.toHaveBeenCalled();
+    expect(handlers.onRemoveServiceItem).not.toHaveBeenCalled();
+    expect(state.isOpen).toBe(false);
+  });
+
+  test("dispatches remove-service-item to the correct handler", async () => {
+    const onRemoveServiceItem = vi.fn(async () => undefined);
+    const state = createConfirmationState({ onRemoveServiceItem });
+
+    state.open({
+      type: "remove-service-item",
+      itemId: "item-1",
+      title: "Welcome"
+    });
+
+    expect(state.isOpen).toBe(true);
+    await state.confirm();
+
+    expect(onRemoveServiceItem).toHaveBeenCalledWith("item-1", "Welcome");
+    expect(state.pendingAction).toBeNull();
+  });
+
+  test("dispatches delete-custom-slides to the correct handler", async () => {
+    const onDeleteCustomSlides = vi.fn(async () => undefined);
+    const state = createConfirmationState({ onDeleteCustomSlides });
+
+    state.open({
+      type: "delete-custom-slides",
+      item: { id: "cs-1", title: "Slides", pluginType: "custom-slides" }
+    });
+
+    await state.confirm();
+    expect(onDeleteCustomSlides).toHaveBeenCalledWith({ id: "cs-1", title: "Slides", pluginType: "custom-slides" });
+  });
+
+  test("dispatches delete-image to the correct handler", async () => {
+    const onDeleteImage = vi.fn(async () => undefined);
+    const state = createConfirmationState({ onDeleteImage });
+
+    state.open({
+      type: "delete-image",
+      item: { id: "img-1", title: "Photo", pluginType: "images" }
+    });
+
+    await state.confirm();
+    expect(onDeleteImage).toHaveBeenCalledWith({ id: "img-1", title: "Photo", pluginType: "images" });
+  });
+
+  test("dispatches delete-media to the correct handler", async () => {
+    const onDeleteMedia = vi.fn(async () => undefined);
+    const state = createConfirmationState({ onDeleteMedia });
+
+    state.open({
+      type: "delete-media",
+      item: { id: "media-1", title: "Video.mp4", pluginType: "media" }
+    });
+
+    await state.confirm();
+    expect(onDeleteMedia).toHaveBeenCalledWith({ id: "media-1", title: "Video.mp4", pluginType: "media" });
+  });
+
+  test("dispatches delete-theme to the correct handler", async () => {
+    const onDeleteTheme = vi.fn(async () => undefined);
+    const state = createConfirmationState({ onDeleteTheme });
+
+    state.open({
+      type: "delete-theme",
+      themeId: "theme-1",
+      title: "Evening"
+    });
+
+    await state.confirm();
+    expect(onDeleteTheme).toHaveBeenCalledWith("theme-1", "Evening");
+  });
+
+  test("dismiss clears action without calling handlers", () => {
+    const onDeleteSong = vi.fn();
+    const state = createConfirmationState({ onDeleteSong });
+
+    state.open({
+      type: "delete-song",
+      item: { id: "song-1", title: "Grace", pluginType: "songs" }
+    });
+
+    expect(state.isOpen).toBe(true);
+    state.dismiss();
+
+    expect(state.isOpen).toBe(false);
+    expect(state.pendingAction).toBeNull();
+    expect(onDeleteSong).not.toHaveBeenCalled();
+  });
+
+
   test("maps all supported action types to their confirmation copy", () => {
     expect(
       getPendingConfirmationCopy({
