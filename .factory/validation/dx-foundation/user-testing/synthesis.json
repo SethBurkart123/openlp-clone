@@ -1,0 +1,35 @@
+{
+  "milestone": "dx-foundation",
+  "round": 1,
+  "status": "pass",
+  "assertionsSummary": {
+    "total": 12,
+    "passed": 12,
+    "failed": 0,
+    "blocked": 0
+  },
+  "passedAssertions": [
+    "VAL-CROSS-001",
+    "VAL-DX-001",
+    "VAL-DX-002",
+    "VAL-DX-003",
+    "VAL-DX-004",
+    "VAL-DX-005",
+    "VAL-DX-006",
+    "VAL-DX-007",
+    "VAL-DX-008",
+    "VAL-DX-009",
+    "VAL-DX-010",
+    "VAL-DX-011"
+  ],
+  "failedAssertions": [],
+  "blockedAssertions": [],
+  "appliedUpdates": [
+    {
+      "target": "user-testing.md",
+      "description": "Added `Flow Validator Guidance: shell` to document safe absolute-path, shared-port, and log-handling rules for shell-based validation flows.",
+      "source": "setup"
+    }
+  ],
+  "previousRound": null
+}

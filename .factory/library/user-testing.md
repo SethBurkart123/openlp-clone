@@ -54,3 +54,10 @@ Testing surface, tools, URLs, setup steps, isolation notes, and known quirks.
 - Prefer non-destructive checks first; only perform delete operations on records created in the same flow.
 - Record request/response evidence for each assertion outcome.
 - If API behavior contradicts UI behavior, record both and treat user-surface behavior as the source of truth for pass/fail decisions.
+
+## Flow Validator Guidance: shell
+- Use repo-root absolute paths in commands so parallel validators do not depend on shell state.
+- Prefer read-only inspection commands first; if a command must mutate local runtime state, limit it to `data/`, `.factory/validation/`, or validator-owned log files.
+- Reuse healthy shared dev services when present instead of starting duplicate listeners on ports `4100`/`4101`.
+- If you need a background process, write logs to a unique validator-owned file and clean up only the PID you started.
+- Record exact commands, exit codes, and the user-visible evidence they support for each assertion.

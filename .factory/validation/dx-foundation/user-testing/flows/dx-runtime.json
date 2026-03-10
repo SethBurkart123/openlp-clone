@@ -1,0 +1,77 @@
+{
+  "milestone": "dx-foundation",
+  "flowId": "dx-runtime",
+  "surface": "shell+web-ui",
+  "assertionResults": [
+    {
+      "id": "VAL-DX-003",
+      "status": "pass",
+      "reason": "The unified dev command started both the server and control panel concurrently in one terminal and labeled each service output distinctly.",
+      "evidence": [
+        {
+          "type": "command",
+          "detail": "Shared `bun run dev` log showed `@worship-presenter/server:dev` and `@worship-presenter/control-panel:dev` prefixed output in the same terminal session."
+        },
+        {
+          "type": "command",
+          "detail": "After startup, `curl -sf http://localhost:4100/health` returned `{\"ok\":true}` and `curl -I -sf http://localhost:4101` returned HTTP 200."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DX-004",
+      "status": "pass",
+      "reason": "Server-only and control-panel-only commands each started only their intended service.",
+      "evidence": [
+        {
+          "type": "command",
+          "detail": "`bun run dev:server` logged `@worship-presenter/server listening on http://localhost:4100`; port checks showed `server-4100-up` and `control-panel-4101-down`."
+        },
+        {
+          "type": "command",
+          "detail": "`bun run dev:control-panel` logged Vite ready on `http://localhost:4101/`; port checks showed `control-panel-4101-up` and `server-4100-down`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DX-008",
+      "status": "pass",
+      "reason": "When port 4100 was intentionally occupied, the unified dev command surfaced an actionable port-in-use message naming the blocked port.",
+      "evidence": [
+        {
+          "type": "command",
+          "detail": "With a temporary `python3 -m http.server 4100` listener running, `bun run dev` printed `EADDRINUSE: Failed to start server. Is port 4100 in use?`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-CROSS-001",
+      "status": "pass",
+      "reason": "Using the root install/setup/dev flow produced a working control panel that rendered all primary areas and reported a connected WebSocket state without browser errors.",
+      "evidence": [
+        {
+          "type": "browser",
+          "detail": "Annotated screenshot saved at `.factory/validation/dx-foundation/user-testing/control-panel-annotated.png` shows the running control panel after `bun run dev`."
+        },
+        {
+          "type": "browser",
+          "detail": "Body text included `Worship Presenter`, `WebSocket: Connected`, `Library Panel`, `Current Service`, `Preview Pane`, `Screen Management`, and `Live Controls`."
+        },
+        {
+          "type": "browser",
+          "detail": "`agent-browser errors` returned no page errors; console output only showed Vite dev connection messages."
+        }
+      ]
+    }
+  ],
+  "toolsUsed": [
+    "shell",
+    "agent-browser"
+  ],
+  "frictions": [
+    "Running `bun run dev:control-panel` without the server correctly served port 4101 but produced repeated Vite proxy ECONNREFUSED logs for `/api/*`, which did not block the assertion because the contract only required the selective command to start the intended service.",
+    "The planned Task-based flow-validator delegation was unavailable because the Task tool returned `Invalid model: custom:GPT-5.4`, so the primary validator executed this runtime flow directly."
+  ],
+  "blockers": [],
+  "summary": "Manual runtime validation confirmed the unified dev flow, selective service commands, actionable port-conflict output, and the root control-panel surface all behaved as required for the dx-foundation milestone."
+}

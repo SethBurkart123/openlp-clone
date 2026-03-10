@@ -1,0 +1,144 @@
+{
+  "milestone": "dx-foundation",
+  "flowId": "dx-docs-config",
+  "surface": "shell",
+  "assertionResults": [
+    {
+      "id": "VAL-DX-001",
+      "status": "pass",
+      "reason": "Root setup remained portable and idempotent: both setup runs exited 0, data/app.sqlite exists, and no hardcoded /Users or /home paths were found in developer-facing scripts.",
+      "evidence": [
+        {
+          "type": "command",
+          "detail": "bun run setup exited 0 twice and printed \"Environment setup complete at /Users/cayden/Documents/openlp-clone\" while db:migrate reported success."
+        },
+        {
+          "type": "command",
+          "detail": "Python inspection returned hits=[] and data_exists=True for `.factory/init.sh`, `package.json`, and `.factory/services.yaml`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DX-002",
+      "status": "pass",
+      "reason": "The root tooling config includes turbo as a devDependency and turbo.json defines dev, build, test, typecheck, and lint tasks.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "package.json devDependencies includes `\"turbo\": \"^2.0.0\"`."
+        },
+        {
+          "type": "file",
+          "detail": "turbo.json tasks defines `dev`, `build`, `test`, `typecheck`, and `lint`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DX-005",
+      "status": "pass",
+      "reason": "Root scripts for setup/dev/build/test/typecheck/lint all exist and the executed commands covered the full workspace, including control-panel build artifacts and multi-package test/typecheck output.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "package.json scripts defines `setup`, `dev`, `dev:server`, `dev:control-panel`, `build`, `test`, `typecheck`, and `lint`."
+        },
+        {
+          "type": "command",
+          "detail": "`bun run typecheck` reported 8 packages in scope and completed successfully."
+        },
+        {
+          "type": "command",
+          "detail": "`bun run test` ran tooling-config.test.ts plus turbo workspace tests, including `@worship-presenter/control-panel`, `@worship-presenter/server`, `@worship-presenter/core`, display, and plugin packages."
+        },
+        {
+          "type": "command",
+          "detail": "`bun run build` built the workspace and wrote the control-panel static site to `packages/control-panel/build`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DX-006",
+      "status": "pass",
+      "reason": "README documents the single-command dev workflow accurately and the documented quick start matched the validated setup and unified dev flow.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "README contains Prerequisites, Quick Start using `bun run dev`, a commands table with the root scripts, and an architecture/package map covering `packages/` plus `packages/plugins/*`."
+        },
+        {
+          "type": "command",
+          "detail": "Following the documented `bun install`, `bun run setup`, and `bun run dev` workflow brought up the control panel on 4101 and health endpoint on 4100."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DX-007",
+      "status": "pass",
+      "reason": "CONTRIBUTING.md exists with actionable PR guidance, multiple branch prefix examples, plugin-extension steps, and end-to-end development workflow guidance.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "CONTRIBUTING.md includes `Branch Naming`, `Development Workflow`, `Pull Request Expectations`, and `How to Add a Plugin` sections with concrete steps and examples like `feature/...` and `fix/...`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DX-009",
+      "status": "pass",
+      "reason": "Database migrations remained idempotent across repeated setup runs and the data directory is gitignored.",
+      "evidence": [
+        {
+          "type": "command",
+          "detail": "Two consecutive `bun run setup` executions both exited 0 and each reported `Database migrated at /Users/cayden/Documents/openlp-clone/data/app.sqlite`."
+        },
+        {
+          "type": "command",
+          "detail": "Python inspection returned `gitignore_has_data=True` for `.gitignore`."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DX-010",
+      "status": "pass",
+      "reason": "Workspace dependency resolution succeeded cleanly and the service definitions match real commands, ports, and healthcheck URLs that responded during runtime validation.",
+      "evidence": [
+        {
+          "type": "command",
+          "detail": "`bun install` completed with `Checked 176 installs across 279 packages (no changes)` and no workspace-resolution warnings."
+        },
+        {
+          "type": "command",
+          "detail": "`bun run typecheck` completed successfully across all 8 workspace packages."
+        },
+        {
+          "type": "file",
+          "detail": ".factory/services.yaml maps `server` to `bun run dev:server` on port 4100 with `curl -sf http://localhost:4100/health` and `control-panel` to `bun run dev:control-panel` on port 4101 with `curl -sf http://localhost:4101`."
+        },
+        {
+          "type": "command",
+          "detail": "During runtime validation, `curl -sf http://localhost:4100/health` and `curl -I -sf http://localhost:4101` both succeeded under the shared dev flow."
+        }
+      ]
+    },
+    {
+      "id": "VAL-DX-011",
+      "status": "pass",
+      "reason": "README explicitly links contributors to CONTRIBUTING.md.",
+      "evidence": [
+        {
+          "type": "file",
+          "detail": "README has a `Contributing` section linking to `./CONTRIBUTING.md`."
+        }
+      ]
+    }
+  ],
+  "toolsUsed": [
+    "shell",
+    "read"
+  ],
+  "frictions": [
+    "`bun run build` still emits the known Rollup/Svelte warning about `tick` re-exporting through `.svelte-kit/generated/root.svelte`, but the build completed and wrote the production output."
+  ],
+  "blockers": [],
+  "summary": "Manual shell validation confirmed the non-browser dx-foundation assertions all passed. Root tooling commands, docs, idempotent setup, and services configuration matched the validation contract."
+}
