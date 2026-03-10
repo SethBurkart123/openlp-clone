@@ -1279,6 +1279,72 @@ describe("control-panel shell page", () => {
     expect(screen.queryByText("Welcome")).not.toBeInTheDocument();
   });
 
+  test("editor dialogs lock body scroll and close on Escape", async () => {
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Create" })).toBeInTheDocument();
+    });
+
+    expect(document.body.style.overflow).toBe("");
+
+    await fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("dialog", { name: "Custom slides editor dialog" })).toBeInTheDocument();
+    });
+
+    expect(document.body.style.overflow).toBe("hidden");
+
+    await fireEvent.keyDown(screen.getByRole("dialog", { name: "Custom slides editor dialog" }), { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Custom slides editor dialog" })).not.toBeInTheDocument();
+    });
+
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  test("confirmation dialog dismisses on Escape without deleting content", async () => {
+    customSlideSets = [
+      {
+        id: "set-4",
+        title: "Closing Prayer",
+        slideCount: 1,
+        createdAt: new Date(2026, 0, 1).toISOString(),
+        updatedAt: new Date(2026, 0, 1).toISOString()
+      }
+    ];
+
+    render(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Closing Prayer")).toBeInTheDocument();
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Delete Closing Prayer" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("dialog", { name: "Confirm custom slide deletion" })).toBeInTheDocument();
+    });
+
+    expect(screen.getByText('Delete "Closing Prayer"? This cannot be undone.')).toBeInTheDocument();
+    expect(document.body.style.overflow).toBe("hidden");
+
+    await fireEvent.keyDown(screen.getByRole("dialog", { name: "Confirm custom slide deletion" }), { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Confirm custom slide deletion" })).not.toBeInTheDocument();
+    });
+
+    const deleteCall = fetchMock.mock.calls.find(
+      (call) => String(call[0]) === "/api/plugins/custom-slides/set-4" && (call[1]?.method ?? "GET") === "DELETE"
+    );
+
+    expect(deleteCall).toBeUndefined();
+    expect(document.body.style.overflow).toBe("");
+  });
+
   test("shows explicit message when deleted item still appears after refresh", async () => {
     customSlideSets = [
       {

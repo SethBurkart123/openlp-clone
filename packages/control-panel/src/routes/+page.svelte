@@ -1,90 +1,44 @@
 <script lang="ts">
   import { TransitionType } from "@worship-presenter/core";
   import TopNav from "$lib/components/TopNav.svelte";
-  import LibraryPanel from "$lib/components/LibraryPanel.svelte";
+  import LibraryDomain from "$lib/components/library/LibraryDomain.svelte";
   import ServiceBuilder from "$lib/components/ServiceBuilder.svelte";
   import ScreenManagementPanel from "$lib/components/ScreenManagementPanel.svelte";
   import PreviewPane from "$lib/components/PreviewPane.svelte";
   import LiveControls from "$lib/components/LiveControls.svelte";
-  import CustomSlidesEditor from "$lib/components/CustomSlidesEditor.svelte";
-  import SongsEditor from "$lib/components/SongsEditor.svelte";
+  import EditorDialogHost from "$lib/components/editors/EditorDialogHost.svelte";
+  import ConfirmationDialog from "$lib/components/shared/ConfirmationDialog.svelte";
   import ThemeManager, { type ThemeManagerState } from "$lib/components/ThemeManager.svelte";
   import type { ThemeEditorPayload } from "$lib/components/ThemeEditor.svelte";
   import type {
     AddToServiceInput,
     ControlLiveState,
-    CustomSlideSetPayload,
-    CustomSlideSetSummary,
-    EditableSongSection,
-    EditorSlide,
-    ImageApiRecord,
-    ImageGroupApiRecord,
-    ImageGroupSummary,
-    LibraryItemSummary,
-    LoadCustomSlidesLibraryOptions,
-    LoadCustomSlidesLibraryResult,
-    LoadImagesLibraryOptions,
-    LoadImagesLibraryResult,
-    LoadMediaLibraryOptions,
-    LoadMediaLibraryResult,
-    LoadSongsLibraryOptions,
-    LoadSongsLibraryResult,
-    MediaApiRecord,
-    PendingConfirmationAction,
-    PendingConfirmationCopy,
     PersistedServicePreview,
-    PluginSummary,
     SavedServiceSummary,
     ScreenSummary,
     ServiceItemSummary,
     ServiceItemsSnapshot,
     ServiceSummary,
     ServiceWithItems,
-    SongApiRecord,
-    SongApiSummary,
-    SongSectionType,
     ThemeDetail,
     ThemeSummary,
     ViewTemplateOption
   } from "$lib/types";
   import {
-    customSlidesEndpoint,
-    customSlidesPluginId,
     defaultViewTemplates,
-    fallbackImagesPlugin,
-    fallbackMediaPlugin,
-    fallbackPlugin,
-    fallbackSongsPlugin,
-    imagesEndpoint,
-    imagesPluginId,
     liveEndpoint,
-    mediaEndpoint,
     mediaPluginId,
-    pluginEndpoint,
     screensEndpoint,
     servicesEndpoint,
-    songSectionTypeOrder,
-    songsEndpoint,
-    songsPluginId,
     themesEndpoint,
     transitionSettingsEndpoint,
     viewTemplatesEndpoint
   } from "$lib/utils/constants";
   import { parseErrorMessage, readJsonSafely } from "$lib/utils/http";
+  import { createConfirmationState } from "$lib/state/confirmation.svelte";
+  import { createEditorsState } from "$lib/state/editors.svelte";
+  import { createLibraryState } from "$lib/state/library.svelte";
   import { createControlWebsocketState } from "$lib/state/websocket.svelte";
-  import { generateUUID } from "$lib/utils/ids";
-  import {
-    buildLibraryItemsForPlugin,
-    createEditorSlide,
-    createSongEditorSection,
-    defaultLabelForSongSection,
-    mapCustomSlidesLibraryItems,
-    toImageGroupLibraryItem,
-    toImageGroupSummary,
-    toImageLibraryItem,
-    toMediaLibraryItem,
-    toSongLibraryItem
-  } from "$lib/utils/library";
   import { parseIncomingState } from "$lib/utils/live-state";
   import { isTempLibraryId, normalizeMediaId } from "$lib/utils/media";
   import { parseScreenSummary, parseViewTemplateOption, sortScreens } from "$lib/utils/screens";
@@ -100,10 +54,6 @@
   import { isObjectRecord } from "$lib/utils/guards";
   import { parseThemeDetail, parseThemeSummary } from "$lib/utils/theme";
 
-  let plugins = $state<PluginSummary[]>([]);
-  let selectedPluginId = $state<string | null>(null);
-  let libraryItemsByPlugin = $state<Record<string, LibraryItemSummary[]>>({});
-
   let themes = $state<ThemeSummary[]>([]);
   let themeUpdatingItemId = $state<string | null>(null);
   let themeManagerOpen = $state(false);
@@ -114,35 +64,6 @@
   let themeEditorOpen = $state(false);
   let themeEditorMode = $state<"create" | "edit">("create");
   let editingTheme = $state<ThemeDetail | null>(null);
-
-  let customSlidesEditorOpen = $state(false);
-  let customSlidesEditorMode = $state<"create" | "edit">("create");
-  let customSlidesEditingSetId = $state<string | null>(null);
-  let customSlidesEditorTitle = $state("");
-  let customSlidesEditorSlides = $state<EditorSlide[]>([]);
-  let customSlidesSaving = $state(false);
-  let deletingCustomSlidesId = $state<string | null>(null);
-
-  let songsEditorOpen = $state(false);
-  let songsEditorMode = $state<"create" | "edit">("create");
-  let songsEditingId = $state<string | null>(null);
-  let songsEditorTitle = $state("");
-  let songsEditorAuthor = $state("");
-  let songsEditorKey = $state("");
-  let songsEditorCopyright = $state("");
-  let songsEditorSections = $state<EditableSongSection[]>([]);
-  let songsSaving = $state(false);
-  let deletingSongId = $state<string | null>(null);
-  let deletingImageId = $state<string | null>(null);
-  let deletingMediaId = $state<string | null>(null);
-  let songsSearchQuery = $state("");
-  let songsSearchRequestSequence = 0;
-
-  let imageLibraryRequestSequence = 0;
-
-  let imageGroupOptions = $state<ImageGroupSummary[]>([]);
-  let creatingImageGroup = $state(false);
-  let assigningImageId = $state<string | null>(null);
   let currentService = $state<ServiceSummary | null>(null);
   let serviceItems = $state<ServiceItemSummary[]>([]);
   let selectedServiceItemId = $state<string | null>(null);
@@ -153,7 +74,6 @@
   let renamingScreenId = $state<string | null>(null);
 
   let isCreatingService = $state(false);
-  let addingContentId = $state<string | null>(null);
   let removingServiceItemId = $state<string | null>(null);
   let serviceSaving = $state(false);
   let serviceLoading = $state(false);
@@ -165,65 +85,22 @@
   let saveConfirmationMessage = $state<string | null>(null);
   let loadConfirmationMessage = $state<string | null>(null);
   let serviceMessage = $state<string | null>(null);
-  let pendingConfirmationAction = $state<PendingConfirmationAction | null>(null);
-
-  let contentTitleById = $state<Record<string, string>>({});
   let transitionUpdating = $state(false);
   let mediaPlaybackUpdating = $state(false);
 
-  const pendingConfirmationCopy = $derived.by<PendingConfirmationCopy | null>(() => {
-    if (!pendingConfirmationAction) {
-      return null;
+  const libraryState = createLibraryState({
+    setMessage: (message) => {
+      serviceMessage = message;
     }
-
-    if (pendingConfirmationAction.type === "remove-service-item") {
-      return {
-        title: "Confirm service item removal",
-        message: `Remove "${pendingConfirmationAction.title}" from this service?`,
-        confirmLabel: "Remove"
-      };
-    }
-
-    if (pendingConfirmationAction.type === "delete-custom-slides") {
-      return {
-        title: "Confirm custom slide deletion",
-        message: `Delete "${pendingConfirmationAction.item.title}"? This cannot be undone.`,
-        confirmLabel: "Delete"
-      };
-    }
-
-    if (pendingConfirmationAction.type === "delete-song") {
-      return {
-        title: "Confirm song deletion",
-        message: `Delete "${pendingConfirmationAction.item.title}"? This cannot be undone.`,
-        confirmLabel: "Delete"
-      };
-    }
-
-    if (pendingConfirmationAction.type === "delete-image") {
-      return {
-        title: "Confirm image deletion",
-        message: `Delete "${pendingConfirmationAction.item.title}"? This cannot be undone.`,
-        confirmLabel: "Delete"
-      };
-    }
-
-    if (pendingConfirmationAction.type === "delete-media") {
-      return {
-        title: "Confirm media deletion",
-        message: `Delete "${pendingConfirmationAction.item.title}"? This cannot be undone.`,
-        confirmLabel: "Delete"
-      };
-    }
-
-    return {
-      title: "Confirm theme deletion",
-      message: `Delete "${pendingConfirmationAction.title}"? This cannot be undone.`,
-      confirmLabel: "Delete"
-    };
   });
 
-  const pendingConfirmationOpen = $derived.by(() => pendingConfirmationCopy !== null);
+  const editorsState = createEditorsState({
+    setMessage: (message) => {
+      serviceMessage = message;
+    },
+    loadCustomSlidesLibrary: () => libraryState.loadCustomSlidesLibrary(),
+    loadSongsLibrary: (options) => libraryState.loadSongsLibrary(options)
+  });
 
   const serviceDialogsOpen = $derived.by(() => loadDialogOpen);
 
@@ -239,354 +116,6 @@
       editingTheme
     })
   );
-
-  const applyImagesLibraryItems = (items: LibraryItemSummary[], groups: ImageGroupSummary[]) => {
-    libraryItemsByPlugin = {
-      ...libraryItemsByPlugin,
-      [imagesPluginId]: items
-    };
-
-    imageGroupOptions = groups;
-
-    const nextTitles = { ...contentTitleById };
-
-    Object.keys(nextTitles).forEach((key) => {
-      if (key.startsWith(`${imagesPluginId}:`)) {
-        delete nextTitles[key];
-      }
-    });
-
-    items.forEach((item) => {
-      nextTitles[`${imagesPluginId}:${item.id}`] = item.title;
-    });
-
-    contentTitleById = nextTitles;
-  };
-
-  const removeImageLibraryItem = (imageId: string): LibraryItemSummary[] => {
-    const existing = libraryItemsByPlugin[imagesPluginId] ?? [];
-    const next = existing.filter((item) => item.id !== imageId);
-
-    libraryItemsByPlugin = {
-      ...libraryItemsByPlugin,
-      [imagesPluginId]: next
-    };
-
-    return existing;
-  };
-
-  const applySongsLibraryItems = (items: LibraryItemSummary[]) => {
-    libraryItemsByPlugin = {
-      ...libraryItemsByPlugin,
-      [songsPluginId]: items
-    };
-
-    const nextTitles = { ...contentTitleById };
-
-    Object.keys(nextTitles).forEach((key) => {
-      if (key.startsWith(`${songsPluginId}:`)) {
-        delete nextTitles[key];
-      }
-    });
-
-    items.forEach((item) => {
-      nextTitles[`${songsPluginId}:${item.id}`] = item.title;
-    });
-
-    contentTitleById = nextTitles;
-  };
-
-  const removeSongLibraryItem = (songId: string): LibraryItemSummary[] => {
-    const existing = libraryItemsByPlugin[songsPluginId] ?? [];
-    const next = existing.filter((item) => item.id !== songId);
-    applySongsLibraryItems(next);
-    return existing;
-  };
-
-  const applyMediaLibraryItems = (items: LibraryItemSummary[]) => {
-    libraryItemsByPlugin = {
-      ...libraryItemsByPlugin,
-      [mediaPluginId]: items
-    };
-
-    const nextTitles = { ...contentTitleById };
-
-    Object.keys(nextTitles).forEach((key) => {
-      if (key.startsWith(`${mediaPluginId}:`)) {
-        delete nextTitles[key];
-      }
-    });
-
-    items.forEach((item) => {
-      nextTitles[`${mediaPluginId}:${item.id}`] = item.title;
-    });
-
-    contentTitleById = nextTitles;
-  };
-
-  const removeMediaLibraryItem = (mediaId: string): LibraryItemSummary[] => {
-    const existing = libraryItemsByPlugin[mediaPluginId] ?? [];
-    const next = existing.filter((item) => item.id !== mediaId);
-    applyMediaLibraryItems(next);
-    return existing;
-  };
-
-  const loadMediaLibrary = async (options: LoadMediaLibraryOptions = {}): Promise<LoadMediaLibraryResult> => {
-    const { surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
-
-    try {
-      const response = await fetch(mediaEndpoint, {
-        headers: {
-          accept: "application/json"
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to load media (${response.status})`);
-      }
-
-      const payload = (await response.json()) as {
-        media?: MediaApiRecord[];
-      };
-
-      const mapped = (payload.media ?? []).map((media) => toMediaLibraryItem(media));
-      applyMediaLibraryItems(mapped);
-
-      return {
-        ok: true,
-        items: mapped
-      };
-    } catch (error) {
-      if (!preserveExisting) {
-        applyMediaLibraryItems([]);
-      }
-
-      if (surfaceErrors) {
-        const message = error instanceof Error ? error.message : "Unknown error";
-        serviceMessage = `${failureMessagePrefix ?? "Could not refresh media library"}: ${message}.`;
-      }
-
-      return {
-        ok: false,
-        items: libraryItemsByPlugin[mediaPluginId] ?? []
-      };
-    }
-  };
-
-  const loadSongsLibrary = async (options: LoadSongsLibraryOptions = {}): Promise<LoadSongsLibraryResult> => {
-    const { query = songsSearchQuery, surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
-    const search = query.trim();
-    const endpoint = search.length > 0 ? `${songsEndpoint}/search?q=${encodeURIComponent(search)}` : songsEndpoint;
-    const requestSequence = ++songsSearchRequestSequence;
-
-    try {
-      const response = await fetch(endpoint, {
-        headers: {
-          accept: "application/json"
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to load songs (${response.status})`);
-      }
-
-      const payload = (await response.json()) as {
-        songs?: SongApiSummary[];
-      };
-
-      const mapped = (payload.songs ?? []).map((song) => toSongLibraryItem(song));
-
-      if (requestSequence === songsSearchRequestSequence) {
-        applySongsLibraryItems(mapped);
-      }
-
-      return {
-        ok: true,
-        items: mapped
-      };
-    } catch (error) {
-      if (requestSequence === songsSearchRequestSequence && !preserveExisting) {
-        applySongsLibraryItems([]);
-      }
-
-      if (requestSequence === songsSearchRequestSequence && surfaceErrors) {
-        const message = error instanceof Error ? error.message : "Unknown error";
-        serviceMessage = `${failureMessagePrefix ?? "Could not refresh songs library"}: ${message}.`;
-      }
-
-      return {
-        ok: false,
-        items: libraryItemsByPlugin[songsPluginId] ?? []
-      };
-    }
-  };
-
-  const loadImagesLibrary = async (options: LoadImagesLibraryOptions = {}): Promise<LoadImagesLibraryResult> => {
-    const { surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
-    const requestSequence = ++imageLibraryRequestSequence;
-
-    try {
-      const response = await fetch(imagesEndpoint, {
-        headers: {
-          accept: "application/json"
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to load images (${response.status})`);
-      }
-
-      const payload = (await response.json()) as {
-        images?: ImageApiRecord[];
-        groups?: ImageGroupApiRecord[];
-      };
-
-      const images = (payload.images ?? []).map((image) => toImageLibraryItem(image));
-      const imageCountByGroupId = new Map<string, number>();
-
-      images.forEach((image) => {
-        if (image.groupId) {
-          imageCountByGroupId.set(image.groupId, (imageCountByGroupId.get(image.groupId) ?? 0) + 1);
-        }
-      });
-
-      const groups = (payload.groups ?? []).map((group) => toImageGroupSummary(group, imageCountByGroupId));
-      const groupItems = groups.map((group) => toImageGroupLibraryItem(group));
-      const nextItems = [...groupItems, ...images];
-
-      if (requestSequence === imageLibraryRequestSequence) {
-        applyImagesLibraryItems(nextItems, groups);
-      }
-
-      return {
-        ok: true,
-        items: nextItems,
-        groups
-      };
-    } catch (error) {
-      if (requestSequence === imageLibraryRequestSequence && !preserveExisting) {
-        applyImagesLibraryItems([], []);
-      }
-
-      if (requestSequence === imageLibraryRequestSequence && surfaceErrors) {
-        const message = error instanceof Error ? error.message : "Unknown error";
-        serviceMessage = `${failureMessagePrefix ?? "Could not refresh images library"}: ${message}.`;
-      }
-
-      return {
-        ok: false,
-        items: libraryItemsByPlugin[imagesPluginId] ?? [],
-        groups: imageGroupOptions
-      };
-    }
-  };
-
-  const applyCustomSlidesLibraryItems = (mapped: LibraryItemSummary[]) => {
-    libraryItemsByPlugin = {
-      ...libraryItemsByPlugin,
-      [customSlidesPluginId]: mapped
-    };
-
-    const nextTitles = { ...contentTitleById };
-
-    Object.keys(nextTitles).forEach((key) => {
-      if (key.startsWith(`${customSlidesPluginId}:`)) {
-        delete nextTitles[key];
-      }
-    });
-
-    mapped.forEach((item) => {
-      nextTitles[`${customSlidesPluginId}:${item.id}`] = item.title;
-    });
-
-    contentTitleById = nextTitles;
-  };
-
-  const removeCustomSlidesLibraryItem = (slideSetId: string): LibraryItemSummary[] => {
-    const existing = libraryItemsByPlugin[customSlidesPluginId] ?? [];
-    const next = existing.filter((item) => item.id !== slideSetId);
-    applyCustomSlidesLibraryItems(next);
-    return existing;
-  };
-
-  const refreshLibraryItems = (nextPlugins: PluginSummary[]) => {
-    const nextItems: Record<string, LibraryItemSummary[]> = {};
-
-    nextPlugins.forEach((plugin) => {
-      if (plugin.id === customSlidesPluginId || plugin.id === songsPluginId || plugin.id === imagesPluginId || plugin.id === mediaPluginId) {
-        nextItems[plugin.id] = libraryItemsByPlugin[plugin.id] ?? [];
-        return;
-      }
-
-      nextItems[plugin.id] = libraryItemsByPlugin[plugin.id] ?? buildLibraryItemsForPlugin(plugin);
-    });
-
-    libraryItemsByPlugin = nextItems;
-
-    const nextTitles = { ...contentTitleById };
-
-    Object.values(nextItems)
-      .flat()
-      .forEach((item) => {
-        const contentKey =
-          item.pluginType === customSlidesPluginId
-            ? `${customSlidesPluginId}:${item.id}`
-            : item.pluginType === songsPluginId
-              ? `${songsPluginId}:${item.id}`
-              : item.pluginType === imagesPluginId
-                ? `${imagesPluginId}:${item.id}`
-                : item.pluginType === mediaPluginId
-                  ? `${mediaPluginId}:${item.id}`
-                  : item.id;
-        nextTitles[contentKey] = item.title;
-      });
-
-    contentTitleById = nextTitles;
-  };
-
-  const loadCustomSlidesLibrary = async (
-    options: LoadCustomSlidesLibraryOptions = {}
-  ): Promise<LoadCustomSlidesLibraryResult> => {
-    const { surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
-
-    try {
-      const response = await fetch(customSlidesEndpoint, {
-        headers: {
-          accept: "application/json"
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to load custom slides (${response.status})`);
-      }
-
-      const payload = (await response.json()) as {
-        slideSets?: CustomSlideSetSummary[];
-      };
-
-      const mapped = mapCustomSlidesLibraryItems(payload.slideSets ?? []);
-      applyCustomSlidesLibraryItems(mapped);
-      return {
-        ok: true,
-        items: mapped
-      };
-    } catch (error) {
-      if (!preserveExisting) {
-        applyCustomSlidesLibraryItems([]);
-      }
-
-      if (surfaceErrors) {
-        const message = error instanceof Error ? error.message : "Unknown error";
-        serviceMessage = `${failureMessagePrefix ?? "Could not refresh custom slides library"}: ${message}.`;
-      }
-
-      return {
-        ok: false,
-        items: libraryItemsByPlugin[customSlidesPluginId] ?? []
-      };
-    }
-  };
-
 
   const loadThemes = async (): Promise<boolean> => {
     themeManagerLoading = true;
@@ -791,11 +320,11 @@
     const existing = themes.find((theme) => theme.id === themeId);
     const label = existing?.name ?? "this theme";
 
-    pendingConfirmationAction = {
+    confirmationState.open({
       type: "delete-theme",
       themeId,
       title: label
-    };
+    });
   };
 
   const fetchLatestServiceSummary = async (): Promise<ServiceSummary | null> => {
@@ -867,7 +396,7 @@
       .map((item) => parseServiceItemRecord(item))
       .filter((item): item is ServiceItemSummary => item !== null)
       .sort((left, right) => left.order - right.order)
-      .map((item) => mapServiceItem(item, contentTitleById));
+      .map((item) => mapServiceItem(item, libraryState.contentTitleById));
 
     currentService = summary;
     serviceItems = parsedItems;
@@ -946,27 +475,6 @@
     } finally {
       isCreatingService = false;
     }
-  };
-
-  const registerPreviewTitles = (preview: PersistedServicePreview) => {
-    const nextTitles = { ...contentTitleById };
-
-    preview.items.forEach((item) => {
-      const contentKey =
-        item.pluginType === customSlidesPluginId
-          ? `${customSlidesPluginId}:${item.contentId}`
-          : item.pluginType === songsPluginId
-            ? `${songsPluginId}:${item.contentId}`
-            : item.pluginType === imagesPluginId
-              ? `${imagesPluginId}:${item.contentId}`
-              : item.pluginType === mediaPluginId
-                ? `${mediaPluginId}:${item.contentId}`
-                : item.contentId;
-
-      nextTitles[contentKey] = item.title;
-    });
-
-    contentTitleById = nextTitles;
   };
 
   const refreshSavedServices = async (): Promise<SavedServiceSummary[]> => {
@@ -1104,7 +612,7 @@
       loadPreview = preview;
 
       if (preview) {
-        registerPreviewTitles(preview);
+        libraryState.registerPreviewTitles(preview);
       }
     } catch (error) {
       serviceMessage = error instanceof Error ? error.message : "Could not load saved services.";
@@ -1131,7 +639,7 @@
       loadPreview = preview;
 
       if (preview) {
-        registerPreviewTitles(preview);
+        libraryState.registerPreviewTitles(preview);
       }
     } catch (error) {
       loadPreview = null;
@@ -1177,7 +685,7 @@
         throw new Error("Saved service response was malformed.");
       }
 
-      registerPreviewTitles(preview);
+      libraryState.registerPreviewTitles(preview);
       await loadService(serviceSummary.id);
 
       loadConfirmationMessage = `Loaded ${serviceSummary.name}${preview.warningCount > 0 ? ` with ${preview.warningCount} warning${preview.warningCount === 1 ? "" : "s"}` : ""}.`;
@@ -1225,7 +733,12 @@
       return;
     }
 
-    addingContentId = input.contentId;
+    libraryState.setAddingContentId(input.contentId);
+    libraryState.registerContentTitle({
+      pluginType: input.pluginType,
+      contentId: input.contentId,
+      title: input.title
+    });
     serviceMessage = null;
 
     try {
@@ -1246,28 +759,14 @@
         throw new Error(errorMessage);
       }
 
-      const contentKey =
-        input.pluginType === customSlidesPluginId
-          ? `${customSlidesPluginId}:${input.contentId}`
-          : input.pluginType === songsPluginId
-            ? `${songsPluginId}:${input.contentId}`
-            : input.pluginType === imagesPluginId
-              ? `${imagesPluginId}:${input.contentId}`
-              : input.pluginType === mediaPluginId
-                ? `${mediaPluginId}:${input.contentId}`
-                : input.contentId;
-
-      contentTitleById = {
-        ...contentTitleById,
-        [contentKey]: input.title
-      };
-
       await loadService(ensuredService.id);
       serviceMessage = `Added ${input.title} to service.`;
     } catch (error) {
       serviceMessage = error instanceof Error ? error.message : "Could not add this item to the service.";
     } finally {
-      addingContentId = null;
+      if (libraryState.addingContentId === input.contentId) {
+        libraryState.setAddingContentId(null);
+      }
     }
   };
 
@@ -1380,11 +879,11 @@
       return;
     }
 
-    pendingConfirmationAction = {
+    confirmationState.open({
       type: "remove-service-item",
       itemId,
       title: item.title
-    };
+    });
   };
 
   const confirmRemoveServiceItem = async (itemId: string, title: string) => {
@@ -1719,976 +1218,14 @@
     }
   };
 
-  const openCreateCustomSlidesEditor = () => {
-    customSlidesEditorOpen = true;
-    customSlidesEditorMode = "create";
-    customSlidesEditingSetId = null;
-    customSlidesEditorTitle = "";
-    customSlidesEditorSlides = [createEditorSlide("")];
-    customSlidesSaving = false;
-  };
-
-  const openEditCustomSlidesEditor = async (item: LibraryItemSummary) => {
-    try {
-      customSlidesSaving = false;
-
-      const response = await fetch(`${customSlidesEndpoint}/${item.id}`, {
-        headers: {
-          accept: "application/json"
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to load custom slides (${response.status})`);
-      }
-
-      const payload = (await response.json()) as CustomSlideSetPayload;
-
-      customSlidesEditorOpen = true;
-      customSlidesEditorMode = "edit";
-      customSlidesEditingSetId = payload.id;
-      customSlidesEditorTitle = payload.title;
-      customSlidesEditorSlides = payload.slides.map((slide) => createEditorSlide(slide.text));
-
-      if (customSlidesEditorSlides.length === 0) {
-        customSlidesEditorSlides = [createEditorSlide("")];
-      }
-    } catch {
-      serviceMessage = "Could not load this custom slide set.";
-    }
-  };
-
-  const closeCustomSlidesEditor = () => {
-    customSlidesEditorOpen = false;
-    customSlidesSaving = false;
-  };
-
-  const updateEditorSlideText = (slideId: string, value: string) => {
-    customSlidesEditorSlides = customSlidesEditorSlides.map((slide) =>
-      slide.id === slideId
-        ? {
-            ...slide,
-            text: value
-          }
-        : slide
-    );
-  };
-
-  const moveEditorSlide = (slideId: string, direction: "up" | "down") => {
-    const index = customSlidesEditorSlides.findIndex((slide) => slide.id === slideId);
-
-    if (index < 0) {
-      return;
-    }
-
-    const target = direction === "up" ? index - 1 : index + 1;
-
-    if (target < 0 || target >= customSlidesEditorSlides.length) {
-      return;
-    }
-
-    const next = [...customSlidesEditorSlides];
-    const [moved] = next.splice(index, 1);
-
-    if (!moved) {
-      return;
-    }
-
-    next.splice(target, 0, moved);
-    customSlidesEditorSlides = next;
-  };
-
-  const removeEditorSlide = (slideId: string) => {
-    const next = customSlidesEditorSlides.filter((slide) => slide.id !== slideId);
-    customSlidesEditorSlides = next.length > 0 ? next : [createEditorSlide("")];
-  };
-
-  const saveCustomSlidesEditor = async () => {
-    if (customSlidesSaving) {
-      return;
-    }
-
-    const title = customSlidesEditorTitle.trim();
-    const slides = customSlidesEditorSlides
-      .map((slide) => ({
-        text: slide.text.trim()
-      }))
-      .filter((slide) => slide.text.length > 0);
-
-    if (title.length === 0 || slides.length === 0) {
-      serviceMessage = "Title and at least one slide are required.";
-      return;
-    }
-
-    customSlidesSaving = true;
-
-    try {
-      const endpoint =
-        customSlidesEditorMode === "edit" && customSlidesEditingSetId
-          ? `${customSlidesEndpoint}/${customSlidesEditingSetId}`
-          : customSlidesEndpoint;
-      const method = customSlidesEditorMode === "edit" ? "PUT" : "POST";
-
-      const response = await fetch(endpoint, {
-        method,
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json"
-        },
-        body: JSON.stringify({
-          title,
-          slides
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to save custom slides (${response.status})`);
-      }
-
-      await loadCustomSlidesLibrary();
-      serviceMessage = customSlidesEditorMode === "edit" ? "Custom slide set updated." : "Custom slide set created.";
-      closeCustomSlidesEditor();
-    } catch {
-      serviceMessage = "Could not save custom slide set.";
-      customSlidesSaving = false;
-    }
-  };
-
-  const confirmDeleteCustomSlidesSet = async (item: LibraryItemSummary) => {
-    deletingCustomSlidesId = item.id;
-    const previousCustomSlidesItems = removeCustomSlidesLibraryItem(item.id);
-
-    try {
-      const response = await fetch(`${customSlidesEndpoint}/${item.id}`, {
-        method: "DELETE",
-        headers: {
-          accept: "application/json"
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to delete custom slides (${response.status})`);
-      }
-
-      const refreshResult = await loadCustomSlidesLibrary({
-        surfaceErrors: true,
-        preserveExisting: true,
-        failureMessagePrefix: `Deleted ${item.title}, but the library refresh failed`
-      });
-
-      if (!refreshResult.ok) {
-        return;
-      }
-
-      if (refreshResult.items.some((libraryItem: LibraryItemSummary) => libraryItem.id === item.id)) {
-        applyCustomSlidesLibraryItems(previousCustomSlidesItems);
-        serviceMessage = `Delete completed, but ${item.title} is still visible. Please retry or reload.`;
-        return;
-      }
-
-      serviceMessage = `Deleted ${item.title}.`;
-    } catch {
-      applyCustomSlidesLibraryItems(previousCustomSlidesItems);
-      serviceMessage = "Could not delete this custom slide set.";
-    } finally {
-      deletingCustomSlidesId = null;
-    }
-  };
-
-  const deleteCustomSlidesSet = (item: LibraryItemSummary) => {
-    if (deletingCustomSlidesId) {
-      return;
-    }
-
-    pendingConfirmationAction = {
-      type: "delete-custom-slides",
-      item
-    };
-  };
-
-  const openCreateSongsEditor = () => {
-    songsEditorOpen = true;
-    songsEditorMode = "create";
-    songsEditingId = null;
-    songsEditorTitle = "";
-    songsEditorAuthor = "";
-    songsEditorKey = "";
-    songsEditorCopyright = "";
-    songsEditorSections = [createSongEditorSection("verse", { overrides: { label: "Verse 1" } })];
-    songsSaving = false;
-  };
-
-  const openEditSongsEditor = async (item: LibraryItemSummary) => {
-    try {
-      songsSaving = false;
-
-      const response = await fetch(`${songsEndpoint}/${item.id}`, {
-        headers: {
-          accept: "application/json"
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to load song (${response.status})`);
-      }
-
-      const payload = (await response.json()) as SongApiRecord;
-
-      songsEditorOpen = true;
-      songsEditorMode = "edit";
-      songsEditingId = payload.id;
-      songsEditorTitle = payload.title;
-      songsEditorAuthor = payload.author ?? "";
-      songsEditorKey = payload.key ?? "";
-      songsEditorCopyright = payload.copyright ?? "";
-      songsEditorSections = (payload.sections ?? [])
-        .slice()
-        .sort((left, right) => left.order - right.order)
-        .map((section, index) =>
-          createSongEditorSection(section.type, {
-            nextIndex: index,
-            overrides: {
-              id: generateUUID(),
-              label: section.label ?? defaultLabelForSongSection(section.type, index),
-              lyrics: section.lyrics ?? ""
-            }
-          })
-        );
-
-      if (songsEditorSections.length === 0) {
-        songsEditorSections = [createSongEditorSection("verse", { overrides: { label: "Verse 1" } })];
-      }
-    } catch {
-      serviceMessage = "Could not load this song.";
-    }
-  };
-
-  const closeSongsEditor = () => {
-    songsEditorOpen = false;
-    songsSaving = false;
-  };
-
-  const updateSongEditorSectionType = (sectionId: string, value: SongSectionType) => {
-    songsEditorSections = songsEditorSections.map((section, index) => {
-      if (section.id !== sectionId) {
-        return section;
-      }
-
-      const nextLabel = section.label.trim().length > 0 ? section.label : defaultLabelForSongSection(value, index);
-
-      return {
-        ...section,
-        type: value,
-        label: nextLabel
-      };
-    });
-  };
-
-  const updateSongEditorSectionLabel = (sectionId: string, value: string) => {
-    songsEditorSections = songsEditorSections.map((section) =>
-      section.id === sectionId
-        ? {
-            ...section,
-            label: value
-          }
-        : section
-    );
-  };
-
-  const updateSongEditorSectionLyrics = (sectionId: string, value: string) => {
-    songsEditorSections = songsEditorSections.map((section) =>
-      section.id === sectionId
-        ? {
-            ...section,
-            lyrics: value
-          }
-        : section
-    );
-  };
-
-  const moveSongEditorSection = (sectionId: string, direction: "up" | "down") => {
-    const index = songsEditorSections.findIndex((section) => section.id === sectionId);
-
-    if (index < 0) {
-      return;
-    }
-
-    const target = direction === "up" ? index - 1 : index + 1;
-
-    if (target < 0 || target >= songsEditorSections.length) {
-      return;
-    }
-
-    const next = [...songsEditorSections];
-    const [moved] = next.splice(index, 1);
-
-    if (!moved) {
-      return;
-    }
-
-    next.splice(target, 0, moved);
-    songsEditorSections = next;
-  };
-
-  const removeSongEditorSection = (sectionId: string) => {
-    const next = songsEditorSections.filter((section) => section.id !== sectionId);
-    songsEditorSections = next.length > 0 ? next : [createSongEditorSection("verse", { overrides: { label: "Verse 1" } })];
-  };
-
-  const saveSongsEditor = async () => {
-    if (songsSaving) {
-      return;
-    }
-
-    const title = songsEditorTitle.trim();
-    const author = songsEditorAuthor.trim();
-    const songKey = songsEditorKey.trim();
-    const copyright = songsEditorCopyright.trim();
-    const sections = songsEditorSections
-      .map((section, index) => ({
-        type: section.type,
-        label: section.label.trim().length > 0 ? section.label.trim() : defaultLabelForSongSection(section.type, index),
-        lyrics: section.lyrics.trim(),
-        order: index
-      }))
-      .filter((section) => section.lyrics.length > 0);
-
-    if (title.length === 0 || sections.length === 0) {
-      serviceMessage = "Song title and at least one section with lyrics are required.";
-      return;
-    }
-
-    songsSaving = true;
-
-    try {
-      const endpoint = songsEditorMode === "edit" && songsEditingId ? `${songsEndpoint}/${songsEditingId}` : songsEndpoint;
-      const method = songsEditorMode === "edit" ? "PUT" : "POST";
-
-      const response = await fetch(endpoint, {
-        method,
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json"
-        },
-        body: JSON.stringify({
-          title,
-          ...(author.length > 0 ? { author } : { author: null }),
-          ...(songKey.length > 0 ? { key: songKey } : { key: null }),
-          ...(copyright.length > 0 ? { copyright } : { copyright: null }),
-          sections
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to save song (${response.status})`);
-      }
-
-      await loadSongsLibrary();
-      serviceMessage = songsEditorMode === "edit" ? "Song updated." : "Song created.";
-      closeSongsEditor();
-    } catch {
-      serviceMessage = "Could not save song.";
-      songsSaving = false;
-    }
-  };
-
-  const confirmDeleteSong = async (item: LibraryItemSummary) => {
-    deletingSongId = item.id;
-    const previousSongItems = removeSongLibraryItem(item.id);
-
-    try {
-      const response = await fetch(`${songsEndpoint}/${item.id}`, {
-        method: "DELETE",
-        headers: {
-          accept: "application/json"
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to delete song (${response.status})`);
-      }
-
-      const refreshResult = await loadSongsLibrary({
-        query: songsSearchQuery,
-        surfaceErrors: true,
-        preserveExisting: true,
-        failureMessagePrefix: `Deleted ${item.title}, but songs refresh failed`
-      });
-
-      if (!refreshResult.ok) {
-        return;
-      }
-
-      if (refreshResult.items.some((libraryItem: LibraryItemSummary) => libraryItem.id === item.id)) {
-        applySongsLibraryItems(previousSongItems);
-        serviceMessage = `Delete completed, but ${item.title} is still visible. Please retry or reload.`;
-        return;
-      }
-
-      serviceMessage = `Deleted ${item.title}.`;
-    } catch {
-      applySongsLibraryItems(previousSongItems);
-      serviceMessage = "Could not delete this song.";
-    } finally {
-      deletingSongId = null;
-    }
-  };
-
-  const toDataUrl = async (file: File): Promise<string> => {
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-
-      reader.addEventListener("load", () => {
-        if (typeof reader.result === "string") {
-          resolve(reader.result);
-          return;
-        }
-
-        reject(new Error("Failed to read image file."));
-      });
-
-      reader.addEventListener("error", () => {
-        reject(new Error("Failed to read image file."));
-      });
-
-      reader.readAsDataURL(file);
-    });
-
-    return dataUrl;
-  };
-
-  const uploadImage = async () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/*";
-    input.multiple = false;
-
-    await new Promise<void>((resolve) => {
-      input.addEventListener(
-        "change",
-        () => {
-          resolve();
-        },
-        { once: true }
-      );
-
-      input.click();
-    });
-
-    const selected = input.files?.[0];
-
-    if (!selected) {
-      return;
-    }
-
-    addingContentId = "images:upload";
-    serviceMessage = null;
-
-    const optimisticId = `temp-image:${generateUUID()}`;
-    const optimisticUrl = await toDataUrl(selected).catch(() => "");
-    const optimisticTimestamp = new Date().toISOString();
-    const optimisticItem: LibraryItemSummary = {
-      id: optimisticId,
-      title: selected.name,
-      pluginType: imagesPluginId,
-      slideCount: 1,
-      thumbnailUrl: optimisticUrl,
-      groupId: null,
-      groupName: null,
-      createdAt: optimisticTimestamp,
-      updatedAt: optimisticTimestamp,
-      kind: "image"
-    };
-
-    const existing = libraryItemsByPlugin[imagesPluginId] ?? [];
-    applyImagesLibraryItems([optimisticItem, ...existing], imageGroupOptions);
-
-    let uploadedImage: ImageApiRecord | null = null;
-
-    try {
-      const formData = new FormData();
-      formData.set("file", selected);
-
-      const response = await fetch(`${imagesEndpoint}/upload`, {
-        method: "POST",
-        body: formData
-      });
-
-      if (!response.ok) {
-        const errorMessage = await parseErrorMessage(response, `Failed to upload image (${response.status})`);
-        throw new Error(errorMessage);
-      }
-
-      const payload = (await readJsonSafely(response)) as ImageApiRecord | null;
-
-      if (!payload || typeof payload.id !== "string" || payload.id.trim().length === 0) {
-        throw new Error("Image upload succeeded, but response payload was malformed.");
-      }
-
-      uploadedImage = {
-        id: payload.id.trim(),
-        filename: typeof payload.filename === "string" && payload.filename.trim().length > 0 ? payload.filename : selected.name,
-        path: typeof payload.path === "string" ? payload.path : optimisticUrl,
-        groupId: payload.groupId ?? null,
-        groupName: payload.groupName ?? null,
-        createdAt: typeof payload.createdAt === "string" && payload.createdAt.trim().length > 0 ? payload.createdAt : optimisticTimestamp
-      };
-
-      const currentItems = libraryItemsByPlugin[imagesPluginId] ?? [];
-      const reconciledItems = currentItems.map((item) => {
-        if (item.id !== optimisticId) {
-          return item;
-        }
-
-        return toImageLibraryItem(uploadedImage!);
-      });
-
-      applyImagesLibraryItems(reconciledItems, imageGroupOptions);
-
-      let refreshResult = await loadImagesLibrary({
-        surfaceErrors: false,
-        preserveExisting: true
-      });
-
-      if (!refreshResult.ok) {
-        refreshResult = await loadImagesLibrary({
-          surfaceErrors: false,
-          preserveExisting: true
-        });
-      }
-
-      const createdImage = uploadedImage;
-
-      if (!refreshResult.ok) {
-        const withoutUploaded = (libraryItemsByPlugin[imagesPluginId] ?? []).filter((item) => item.id !== createdImage.id);
-        const nextGroups = imageGroupOptions.map((group) =>
-          group.id === createdImage.groupId
-            ? {
-                ...group,
-                imageCount: Math.max(0, group.imageCount - 1)
-              }
-            : group
-        );
-        applyImagesLibraryItems(withoutUploaded, nextGroups);
-        serviceMessage = `Uploaded ${selected.name}, but image refresh failed after retry. The temporary entry was removed; please refresh and retry.`;
-        return;
-      }
-
-      serviceMessage = `Uploaded ${selected.name}.`;
-    } catch (error) {
-      const rollbackItems = (libraryItemsByPlugin[imagesPluginId] ?? []).filter((item) => item.id !== optimisticId && (!uploadedImage || item.id !== uploadedImage.id));
-      applyImagesLibraryItems(rollbackItems, imageGroupOptions);
-      serviceMessage = error instanceof Error ? error.message : "Could not upload image.";
-    } finally {
-      addingContentId = null;
-    }
-  };
-
-  const createImageGroup = async () => {
-    if (creatingImageGroup) {
-      return;
-    }
-
-    const proposed = window.prompt("Name for image group", "");
-    const name = proposed?.trim() ?? "";
-
-    if (name.length === 0) {
-      return;
-    }
-
-    creatingImageGroup = true;
-
-    try {
-      const response = await fetch(`${imagesEndpoint}/groups`, {
-        method: "POST",
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json"
-        },
-        body: JSON.stringify({
-          name
-        })
-      });
-
-      if (!response.ok) {
-        const errorMessage = await parseErrorMessage(response, `Failed to create group (${response.status})`);
-        throw new Error(errorMessage);
-      }
-
-      const refreshResult = await loadImagesLibrary({
-        surfaceErrors: true,
-        preserveExisting: true,
-        failureMessagePrefix: `Created ${name}, but image refresh failed`
-      });
-
-      if (!refreshResult.ok) {
-        return;
-      }
-
-      serviceMessage = `Created image group ${name}.`;
-    } catch (error) {
-      serviceMessage = error instanceof Error ? error.message : "Could not create image group.";
-    } finally {
-      creatingImageGroup = false;
-    }
-  };
-
-  const assignImageGroup = async (imageId: string, groupId: string | null) => {
-    if (assigningImageId) {
-      return;
-    }
-
-    assigningImageId = imageId;
-
-    const existingItems = libraryItemsByPlugin[imagesPluginId] ?? [];
-    const selectedGroup = groupId ? imageGroupOptions.find((group) => group.id === groupId) : null;
-    const optimisticItems = existingItems.map((item) => {
-      if (item.id !== imageId) {
-        return item;
-      }
-
-      return {
-        ...item,
-        groupId,
-        groupName: selectedGroup?.name ?? null
-      };
-    });
-
-    applyImagesLibraryItems(optimisticItems, imageGroupOptions);
-
-    try {
-      const response = await fetch(`${imagesEndpoint}/${imageId}/group`, {
-        method: "PUT",
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json"
-        },
-        body: JSON.stringify({
-          groupId
-        })
-      });
-
-      if (!response.ok) {
-        const errorMessage = await parseErrorMessage(response, `Failed to assign image group (${response.status})`);
-        throw new Error(errorMessage);
-      }
-
-      const refreshResult = await loadImagesLibrary({
-        surfaceErrors: true,
-        preserveExisting: true,
-        failureMessagePrefix: "Updated image group assignment, but refresh failed"
-      });
-
-      if (!refreshResult.ok) {
-        return;
-      }
-
-      serviceMessage = "Updated image group assignment.";
-    } catch (error) {
-      applyImagesLibraryItems(existingItems, imageGroupOptions);
-      serviceMessage = error instanceof Error ? error.message : "Could not update image group assignment.";
-    } finally {
-      assigningImageId = null;
-    }
-  };
-
-  const confirmDeleteImage = async (item: LibraryItemSummary) => {
-    deletingImageId = item.id;
-    const previousItems = removeImageLibraryItem(item.id);
-
-    try {
-      const response = await fetch(`${imagesEndpoint}/${item.id}`, {
-        method: "DELETE",
-        headers: {
-          accept: "application/json"
-        }
-      });
-
-      if (!response.ok) {
-        const errorMessage = await parseErrorMessage(response, `Failed to delete image (${response.status})`);
-        throw new Error(errorMessage);
-      }
-
-      const refreshResult = await loadImagesLibrary({
-        surfaceErrors: true,
-        preserveExisting: true,
-        failureMessagePrefix: `Deleted ${item.title}, but image refresh failed`
-      });
-
-      if (!refreshResult.ok) {
-        return;
-      }
-
-      if (refreshResult.items.some((libraryItem: LibraryItemSummary) => libraryItem.id === item.id)) {
-        applyImagesLibraryItems(previousItems, imageGroupOptions);
-        serviceMessage = `Delete completed, but ${item.title} is still visible. Please retry or reload.`;
-        return;
-      }
-
-      serviceMessage = `Deleted ${item.title}.`;
-    } catch (error) {
-      applyImagesLibraryItems(previousItems, imageGroupOptions);
-      serviceMessage = error instanceof Error ? error.message : "Could not delete this image.";
-    } finally {
-      deletingImageId = null;
-    }
-  };
-
-  const confirmDeleteMedia = async (item: LibraryItemSummary) => {
-    deletingMediaId = item.id;
-    const previousItems = removeMediaLibraryItem(item.id);
-
-    try {
-      const response = await fetch(`${mediaEndpoint}/${item.id}`, {
-        method: "DELETE",
-        headers: {
-          accept: "application/json"
-        }
-      });
-
-      if (!response.ok) {
-        const errorMessage = await parseErrorMessage(response, `Failed to delete media (${response.status})`);
-        throw new Error(errorMessage);
-      }
-
-      const refreshResult = await loadMediaLibrary({
-        surfaceErrors: true,
-        preserveExisting: true,
-        failureMessagePrefix: `Deleted ${item.title}, but media refresh failed`
-      });
-
-      if (!refreshResult.ok) {
-        return;
-      }
-
-      if (refreshResult.items.some((libraryItem: LibraryItemSummary) => libraryItem.id === item.id)) {
-        applyMediaLibraryItems(previousItems);
-        serviceMessage = `Delete completed, but ${item.title} is still visible. Please retry or reload.`;
-        return;
-      }
-
-      serviceMessage = `Deleted ${item.title}.`;
-    } catch (error) {
-      applyMediaLibraryItems(previousItems);
-      serviceMessage = error instanceof Error ? error.message : "Could not delete this media item.";
-    } finally {
-      deletingMediaId = null;
-    }
-  };
-
-  const uploadMedia = async () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "video/*,audio/*";
-    input.multiple = false;
-
-    await new Promise<void>((resolve) => {
-      input.addEventListener(
-        "change",
-        () => {
-          resolve();
-        },
-        { once: true }
-      );
-
-      input.click();
-    });
-
-    const selected = input.files?.[0];
-
-    if (!selected) {
-      return;
-    }
-
-    addingContentId = "media:upload";
-    serviceMessage = null;
-
-    const optimisticId = `temp-media:${generateUUID()}`;
-    const optimisticTimestamp = new Date().toISOString();
-    const mimeType = selected.type.toLowerCase();
-    const mediaType: "video" | "audio" = mimeType.startsWith("video/") ? "video" : "audio";
-    const optimisticItem: LibraryItemSummary = {
-      id: optimisticId,
-      title: selected.name,
-      pluginType: mediaPluginId,
-      slideCount: 1,
-      createdAt: optimisticTimestamp,
-      updatedAt: optimisticTimestamp,
-      kind: mediaType,
-      mediaType,
-      mediaTypeLabel: mediaType === "video" ? "Video" : "Audio",
-      mimeType: selected.type,
-      durationSeconds: null
-    };
-
-    const existing = libraryItemsByPlugin[mediaPluginId] ?? [];
-    applyMediaLibraryItems([optimisticItem, ...existing]);
-
-    try {
-      const formData = new FormData();
-      formData.set("file", selected);
-
-      const response = await fetch(`${mediaEndpoint}/upload`, {
-        method: "POST",
-        body: formData
-      });
-
-      if (!response.ok) {
-        const errorMessage = await parseErrorMessage(response, `Failed to upload media (${response.status})`);
-        throw new Error(errorMessage);
-      }
-
-      const refreshResult = await loadMediaLibrary({
-        surfaceErrors: true,
-        preserveExisting: true,
-        failureMessagePrefix: `Uploaded ${selected.name}, but media refresh failed`
-      });
-
-      if (!refreshResult.ok) {
-        return;
-      }
-
-      serviceMessage = `Uploaded ${selected.name}.`;
-    } catch (error) {
-      applyMediaLibraryItems(existing);
-      serviceMessage = error instanceof Error ? error.message : "Could not upload media.";
-    } finally {
-      addingContentId = null;
-    }
-  };
-
-  const openCreateManagedLibraryItem = () => {
-    if (selectedPluginId === songsPluginId) {
-      openCreateSongsEditor();
-      return;
-    }
-
-    if (selectedPluginId === imagesPluginId) {
-      void uploadImage();
-      return;
-    }
-
-    if (selectedPluginId === mediaPluginId) {
-      void uploadMedia();
-      return;
-    }
-
-    openCreateCustomSlidesEditor();
-  };
-
-  const openEditManagedLibraryItem = (item: LibraryItemSummary) => {
-    if (item.pluginType === songsPluginId) {
-      void openEditSongsEditor(item);
-      return;
-    }
-
-    if (item.pluginType === imagesPluginId || item.pluginType === mediaPluginId) {
-      return;
-    }
-
-    void openEditCustomSlidesEditor(item);
-  };
-
-  const deleteManagedLibraryItem = (item: LibraryItemSummary) => {
-    if (item.pluginType === songsPluginId) {
-      deleteSong(item);
-      return;
-    }
-
-    if (item.pluginType === imagesPluginId) {
-      deleteImage(item);
-      return;
-    }
-
-    if (item.pluginType === mediaPluginId) {
-      deleteMedia(item);
-      return;
-    }
-
-    deleteCustomSlidesSet(item);
-  };
-
-  const deleteSong = (item: LibraryItemSummary) => {
-    if (deletingSongId) {
-      return;
-    }
-
-    pendingConfirmationAction = {
-      type: "delete-song",
-      item
-    };
-  };
-
-  const deleteImage = (item: LibraryItemSummary) => {
-    if (deletingImageId) {
-      return;
-    }
-
-    pendingConfirmationAction = {
-      type: "delete-image",
-      item
-    };
-  };
-
-  const deleteMedia = (item: LibraryItemSummary) => {
-    if (deletingMediaId) {
-      return;
-    }
-
-    pendingConfirmationAction = {
-      type: "delete-media",
-      item
-    };
-  };
-
-  const handleSongSearchQueryChange = (query: string) => {
-    songsSearchQuery = query;
-
-    void loadSongsLibrary({
-      query
-    });
-  };
-
-  const dismissPendingConfirmation = () => {
-    pendingConfirmationAction = null;
-  };
-
-  const confirmPendingAction = async () => {
-    const pendingAction = pendingConfirmationAction;
-
-    if (!pendingAction) {
-      return;
-    }
-
-    pendingConfirmationAction = null;
-
-    if (pendingAction.type === "remove-service-item") {
-      await confirmRemoveServiceItem(pendingAction.itemId, pendingAction.title);
-      return;
-    }
-
-    if (pendingAction.type === "delete-custom-slides") {
-      await confirmDeleteCustomSlidesSet(pendingAction.item);
-      return;
-    }
-
-    if (pendingAction.type === "delete-song") {
-      await confirmDeleteSong(pendingAction.item);
-      return;
-    }
-
-    if (pendingAction.type === "delete-image") {
-      await confirmDeleteImage(pendingAction.item);
-      return;
-    }
-
-    if (pendingAction.type === "delete-media") {
-      await confirmDeleteMedia(pendingAction.item);
-      return;
-    }
-
-    await confirmDeleteTheme(pendingAction.themeId, pendingAction.title);
-  };
+  const confirmationState = createConfirmationState({
+    onRemoveServiceItem: confirmRemoveServiceItem,
+    onDeleteCustomSlides: libraryState.deleteCustomSlidesSet,
+    onDeleteSong: libraryState.deleteSong,
+    onDeleteImage: libraryState.deleteImage,
+    onDeleteMedia: libraryState.deleteMedia,
+    onDeleteTheme: confirmDeleteTheme
+  });
 
   const loadViewTemplates = async (): Promise<void> => {
     try {
@@ -2856,63 +1393,8 @@
     }
   };
 
-  const loadPlugins = async () => {
-    try {
-      const response = await fetch(pluginEndpoint, {
-        headers: {
-          accept: "application/json"
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch plugins (${response.status})`);
-      }
-
-      const payload = (await response.json()) as {
-        plugins?: PluginSummary[];
-      };
-
-      const fetchedPlugins = payload.plugins ?? [];
-      plugins =
-        fetchedPlugins.length > 0
-          ? fetchedPlugins
-          : [fallbackPlugin, fallbackSongsPlugin, fallbackImagesPlugin, fallbackMediaPlugin];
-    } catch {
-      plugins = [fallbackPlugin, fallbackSongsPlugin, fallbackImagesPlugin, fallbackMediaPlugin];
-    }
-
-    if (!plugins.some((plugin) => plugin.id === customSlidesPluginId)) {
-      plugins = [...plugins, fallbackPlugin];
-    }
-
-    if (!plugins.some((plugin) => plugin.id === songsPluginId)) {
-      plugins = [...plugins, fallbackSongsPlugin];
-    }
-
-    if (!plugins.some((plugin) => plugin.id === imagesPluginId)) {
-      plugins = [...plugins, fallbackImagesPlugin];
-    }
-
-    if (!plugins.some((plugin) => plugin.id === mediaPluginId)) {
-      plugins = [...plugins, fallbackMediaPlugin];
-    }
-
-    refreshLibraryItems(plugins);
-    await Promise.all([
-      loadCustomSlidesLibrary(),
-      loadSongsLibrary({ query: songsSearchQuery }),
-      loadImagesLibrary(),
-      loadMediaLibrary()
-    ]);
-
-    if (!selectedPluginId || !plugins.some((plugin) => plugin.id === selectedPluginId)) {
-      selectedPluginId = plugins[0]?.id ?? null;
-    }
-  };
-
-
   $effect(() => {
-    if (customSlidesEditorOpen || songsEditorOpen || themeManagerOpen || pendingConfirmationOpen || serviceDialogsOpen) {
+    if (editorsState.anyOpen || themeManagerOpen || confirmationState.isOpen || serviceDialogsOpen) {
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -2924,7 +1406,7 @@
   });
 
   $effect(() => {
-    void Promise.all([loadPlugins(), loadThemes(), loadViewTemplates(), loadScreens()]);
+    void Promise.all([libraryState.loadPlugins(), loadThemes(), loadViewTemplates(), loadScreens()]);
     window.addEventListener("keydown", handleGlobalKeydown);
     websocketState.start();
 
@@ -3021,32 +1503,7 @@
     </div>
   {/if}
 
-  {#if pendingConfirmationCopy}
-    <div
-      class="confirm-overlay"
-      role="presentation"
-      tabindex="-1"
-      onkeydown={(event) => {
-        if (event.key === "Escape") {
-          dismissPendingConfirmation();
-        }
-      }}
-      onclick={(event) => {
-        if (event.currentTarget === event.target) {
-          dismissPendingConfirmation();
-        }
-      }}
-    >
-      <div class="confirm-dialog" role="dialog" aria-modal="true" aria-label={pendingConfirmationCopy.title}>
-        <h2>{pendingConfirmationCopy.title}</h2>
-        <p>{pendingConfirmationCopy.message}</p>
-        <div class="confirm-actions">
-          <button type="button" class="cancel" onclick={dismissPendingConfirmation}>Cancel</button>
-          <button type="button" class="confirm" onclick={confirmPendingAction}>{pendingConfirmationCopy.confirmLabel}</button>
-        </div>
-      </div>
-    </div>
-  {/if}
+  <ConfirmationDialog state={confirmationState} />
 
   {#if themeManagerOpen}
     <div
@@ -3081,90 +1538,14 @@
     </div>
   {/if}
 
-  {#if customSlidesEditorOpen}
-    <div class="editor-overlay" role="presentation">
-      <div class="editor-dialog" role="dialog" aria-modal="true" aria-label="Custom slides editor dialog">
-        <CustomSlidesEditor
-          title={customSlidesEditorTitle}
-          slides={customSlidesEditorSlides}
-          isSaving={customSlidesSaving}
-          saveLabel={customSlidesEditorMode === "edit" ? "Save Changes" : "Create Slide Set"}
-          onTitleChange={(value) => {
-            customSlidesEditorTitle = value;
-          }}
-          onSlideTextChange={updateEditorSlideText}
-          onAddSlide={() => {
-            customSlidesEditorSlides = [...customSlidesEditorSlides, createEditorSlide("")];
-          }}
-          onRemoveSlide={removeEditorSlide}
-          onMoveSlide={moveEditorSlide}
-          onCancel={closeCustomSlidesEditor}
-          onSave={saveCustomSlidesEditor}
-        />
-      </div>
-    </div>
-  {/if}
-
-  {#if songsEditorOpen}
-    <div class="editor-overlay" role="presentation">
-      <div class="editor-dialog" role="dialog" aria-modal="true" aria-label="Songs editor dialog">
-        <SongsEditor
-          title={songsEditorTitle}
-          author={songsEditorAuthor}
-          songKey={songsEditorKey}
-          copyright={songsEditorCopyright}
-          sections={songsEditorSections}
-          isSaving={songsSaving}
-          saveLabel={songsEditorMode === "edit" ? "Save Song" : "Create Song"}
-          onTitleChange={(value) => {
-            songsEditorTitle = value;
-          }}
-          onAuthorChange={(value) => {
-            songsEditorAuthor = value;
-          }}
-          onKeyChange={(value) => {
-            songsEditorKey = value;
-          }}
-          onCopyrightChange={(value) => {
-            songsEditorCopyright = value;
-          }}
-          onAddSection={() => {
-            songsEditorSections = [...songsEditorSections, createSongEditorSection("verse", { nextIndex: songsEditorSections.length })];
-          }}
-          onSectionTypeChange={updateSongEditorSectionType}
-          onSectionLabelChange={updateSongEditorSectionLabel}
-          onSectionLyricsChange={updateSongEditorSectionLyrics}
-          onMoveSection={moveSongEditorSection}
-          onRemoveSection={removeSongEditorSection}
-          onCancel={closeSongsEditor}
-          onSave={saveSongsEditor}
-        />
-      </div>
-    </div>
-  {/if}
+  <EditorDialogHost state={editorsState} />
 
   <main class="layout">
-    <LibraryPanel
-      plugins={plugins}
-      {selectedPluginId}
-      {libraryItemsByPlugin}
-      {addingContentId}
-      managePluginIds={[customSlidesPluginId, songsPluginId, imagesPluginId, mediaPluginId]}
-      deletingContentId={deletingCustomSlidesId ?? deletingSongId ?? deletingImageId ?? deletingMediaId}
-      songSearchQuery={songsSearchQuery}
-      imageGroupOptions={imageGroupOptions}
-      {assigningImageId}
-      {creatingImageGroup}
-      onAssignImageGroup={assignImageGroup}
-      onCreateImageGroup={createImageGroup}
-      onSongSearchQueryChange={handleSongSearchQueryChange}
-      onPluginSelect={(pluginId) => {
-        selectedPluginId = pluginId;
-      }}
+    <LibraryDomain
+      {libraryState}
+      {editorsState}
+      {confirmationState}
       onAddToService={addItemToService}
-      onCreateItem={openCreateManagedLibraryItem}
-      onEditItem={openEditManagedLibraryItem}
-      onDeleteItem={deleteManagedLibraryItem}
     />
 
     <section class="service-column" aria-label="Service management panel">
@@ -3270,9 +1651,7 @@
     background: linear-gradient(180deg, #020617 0%, #0b1022 100%);
   }
 
-  .confirm-overlay,
   .theme-manager-overlay,
-  .editor-overlay,
   .service-load-overlay {
     position: fixed;
     inset: 0;
@@ -3280,59 +1659,6 @@
     display: grid;
     place-items: center;
     padding: 1rem;
-  }
-
-  .confirm-overlay {
-    z-index: 40;
-  }
-
-  .confirm-dialog {
-    width: min(460px, 100%);
-    border: 1px solid #334155;
-    border-radius: 0.75rem;
-    background: #0f172a;
-    box-shadow: 0 24px 48px rgba(2, 6, 23, 0.45);
-    padding: 1rem;
-  }
-
-  .confirm-dialog h2 {
-    margin: 0;
-    font-size: 0.95rem;
-    color: #f8fafc;
-  }
-
-  .confirm-dialog p {
-    margin: 0.7rem 0 0;
-    color: #cbd5e1;
-    font-size: 0.86rem;
-  }
-
-  .confirm-actions {
-    margin-top: 0.9rem;
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.45rem;
-  }
-
-  .confirm-actions button {
-    border-radius: 0.45rem;
-    font: inherit;
-    font-size: 0.8rem;
-    font-weight: 600;
-    padding: 0.35rem 0.62rem;
-    cursor: pointer;
-  }
-
-  .confirm-actions button.cancel {
-    border: 1px solid #334155;
-    background: #1e293b;
-    color: #e2e8f0;
-  }
-
-  .confirm-actions button.confirm {
-    border: 1px solid #7f1d1d;
-    background: #991b1b;
-    color: #fee2e2;
   }
 
   .theme-manager-overlay {
@@ -3343,10 +1669,6 @@
     width: min(980px, 100%);
     max-height: 92vh;
     overflow: auto;
-  }
-
-  .editor-overlay {
-    z-index: 20;
   }
 
   .service-load-overlay {
@@ -3499,12 +1821,6 @@
     display: flex;
     justify-content: flex-end;
     gap: 0.45rem;
-  }
-
-  .editor-dialog {
-    width: min(900px, 100%);
-    max-height: 90vh;
-    overflow: auto;
   }
 
   .layout {
