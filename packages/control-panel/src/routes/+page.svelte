@@ -12,7 +12,6 @@
   import type { ThemeEditorPayload } from "$lib/components/ThemeEditor.svelte";
   import type {
     AddToServiceInput,
-    ControlConnectionStatus,
     ControlLiveState,
     CustomSlideSetPayload,
     CustomSlideSetSummary,
@@ -62,7 +61,6 @@
     mediaEndpoint,
     mediaPluginId,
     pluginEndpoint,
-    reconnectDelayMs,
     screensEndpoint,
     servicesEndpoint,
     songSectionTypeOrder,
@@ -73,6 +71,7 @@
     viewTemplatesEndpoint
   } from "$lib/utils/constants";
   import { parseErrorMessage, readJsonSafely } from "$lib/utils/http";
+  import { createControlWebsocketState } from "$lib/state/websocket.svelte";
   import { generateUUID } from "$lib/utils/ids";
   import {
     buildLibraryItemsForPlugin,
@@ -86,7 +85,7 @@
     toMediaLibraryItem,
     toSongLibraryItem
   } from "$lib/utils/library";
-  import { initialLiveState, parseIncomingState } from "$lib/utils/live-state";
+  import { parseIncomingState } from "$lib/utils/live-state";
   import { isTempLibraryId, normalizeMediaId } from "$lib/utils/media";
   import { parseScreenSummary, parseViewTemplateOption, sortScreens } from "$lib/utils/screens";
   import {
@@ -169,41 +168,8 @@
   let pendingConfirmationAction = $state<PendingConfirmationAction | null>(null);
 
   let contentTitleById = $state<Record<string, string>>({});
-
-  let connectionStatus = $state<ControlConnectionStatus>("connecting");
-  let liveState = $state<ControlLiveState>(initialLiveState);
-
-  let websocket: WebSocket | null = null;
-  let reconnectTimer = $state<ReturnType<typeof setTimeout> | null>(null);
   let transitionUpdating = $state(false);
   let mediaPlaybackUpdating = $state(false);
-
-  const getOrCreateControlClientId = (): string => {
-    const storageKey = "worship-presenter.control-client-id";
-
-    try {
-      const existing = localStorage.getItem(storageKey);
-
-      if (existing && existing.trim().length > 0) {
-        return existing.trim();
-      }
-
-      const created = `control-${generateUUID()}`;
-      localStorage.setItem(storageKey, created);
-      return created;
-    } catch {
-      return `control-${generateUUID()}`;
-    }
-  };
-
-  const wsProtocol = $derived.by(() => (location.protocol === "https:" ? "wss:" : "ws:"));
-  const wsUrl = $derived.by(() => {
-    const url = new URL(`${wsProtocol}//${location.host}/ws`);
-    url.searchParams.set("type", "control");
-    url.searchParams.set("clientId", getOrCreateControlClientId());
-    return url.toString();
-  });
-  const isConnected = $derived.by(() => connectionStatus === "connected");
 
   const pendingConfirmationCopy = $derived.by<PendingConfirmationCopy | null>(() => {
     if (!pendingConfirmationAction) {
@@ -1493,7 +1459,7 @@
     const parsed = parseIncomingState(raw);
 
     if (parsed) {
-      liveState = parsed;
+      websocketState.liveState = parsed;
     }
 
     return parsed;
@@ -1535,7 +1501,7 @@
   const handleSelectServiceItem = (itemId: string) => {
     selectedServiceItemId = itemId;
 
-    if (liveState.state === "live") {
+    if (websocketState.liveState.state === "live") {
       void jumpToLiveItem(itemId);
     }
   };
@@ -1557,7 +1523,7 @@
   };
 
   const handlePrevious = () => {
-    if (!liveState.isLive && liveState.state !== "live") {
+    if (!websocketState.liveState.isLive && websocketState.liveState.state !== "live") {
       serviceMessage = "Go live before using navigation controls.";
       return;
     }
@@ -1568,7 +1534,7 @@
   };
 
   const handleNext = () => {
-    if (!liveState.isLive && liveState.state !== "live") {
+    if (!websocketState.liveState.isLive && websocketState.liveState.state !== "live") {
       serviceMessage = "Go live before using navigation controls.";
       return;
     }
@@ -1579,7 +1545,7 @@
   };
 
   const handleBlank = () => {
-    if (!liveState.isLive && liveState.state !== "live") {
+    if (!websocketState.liveState.isLive && websocketState.liveState.state !== "live") {
       serviceMessage = "Go live before toggling blank mode.";
       return;
     }
@@ -1620,7 +1586,7 @@
         const parsed = parseIncomingState(payload.state);
 
         if (parsed) {
-          liveState = parsed;
+          websocketState.liveState = parsed;
         }
       }
 
@@ -1640,19 +1606,20 @@
   };
 
   const handleMediaPlay = () => {
-    if (!liveState.isLive && liveState.state !== "live") {
+    if (!websocketState.liveState.isLive && websocketState.liveState.state !== "live") {
       serviceMessage = "Go live with a media item before pressing play.";
       return;
     }
 
-    if (liveState.slide?.pluginType !== mediaPluginId) {
+    if (websocketState.liveState.slide?.pluginType !== mediaPluginId) {
       serviceMessage = "Play controls are only available when media is live.";
       return;
     }
 
     const mediaId =
-      normalizeMediaId(typeof liveState.slide.contentId === "string" ? liveState.slide.contentId : null) ??
-      normalizeMediaId(liveState.mediaPlaybackState?.mediaId ?? null);
+      normalizeMediaId(
+        typeof websocketState.liveState.slide?.contentId === "string" ? websocketState.liveState.slide.contentId : null
+      ) ?? normalizeMediaId(websocketState.liveState.mediaPlaybackState?.mediaId ?? null);
 
     if (!mediaId) {
       serviceMessage = "No media item selected for playback.";
@@ -1663,19 +1630,21 @@
   };
 
   const handleMediaPause = () => {
-    if (!liveState.isLive && liveState.state !== "live") {
+    if (!websocketState.liveState.isLive && websocketState.liveState.state !== "live") {
       serviceMessage = "Go live with a media item before pressing pause.";
       return;
     }
 
-    if (liveState.slide?.pluginType !== mediaPluginId) {
+    if (websocketState.liveState.slide?.pluginType !== mediaPluginId) {
       serviceMessage = "Pause controls are only available when media is live.";
       return;
     }
 
     const mediaId =
-      normalizeMediaId(liveState.mediaPlaybackState?.mediaId ?? null) ??
-      normalizeMediaId(typeof liveState.slide?.contentId === "string" ? liveState.slide.contentId : null);
+      normalizeMediaId(websocketState.liveState.mediaPlaybackState?.mediaId ?? null) ??
+      normalizeMediaId(
+        typeof websocketState.liveState.slide?.contentId === "string" ? websocketState.liveState.slide.contentId : null
+      );
 
     if (!mediaId) {
       serviceMessage = "No media item selected for playback.";
@@ -1686,12 +1655,12 @@
   };
 
   const handleMediaStop = () => {
-    if (!liveState.isLive && liveState.state !== "live") {
+    if (!websocketState.liveState.isLive && websocketState.liveState.state !== "live") {
       serviceMessage = "Go live with a media item before pressing stop.";
       return;
     }
 
-    if (liveState.slide?.pluginType !== mediaPluginId) {
+    if (websocketState.liveState.slide?.pluginType !== mediaPluginId) {
       serviceMessage = "Stop controls are only available when media is live.";
       return;
     }
@@ -1732,13 +1701,13 @@
         payload?.transitionType === TransitionType.SlideLeft ||
         payload?.transitionType === TransitionType.SlideRight
       ) {
-        liveState = {
-          ...liveState,
+        websocketState.liveState = {
+          ...websocketState.liveState,
           transitionType: payload.transitionType,
           transitionDurationMs:
             typeof payload.transitionDurationMs === "number" && Number.isInteger(payload.transitionDurationMs)
               ? payload.transitionDurationMs
-              : liveState.transitionDurationMs
+              : websocketState.liveState.transitionDurationMs
         };
       }
 
@@ -2777,6 +2746,14 @@
     }
   };
 
+  const websocketState = createControlWebsocketState({
+    onScreensChanged: () => {
+      void loadScreens();
+    }
+  });
+
+  const isConnected = $derived.by(() => websocketState.isConnected);
+
   const updateScreenTemplate = async (screenId: string, templateId: string) => {
     if (updatingScreenTemplateId) {
       return;
@@ -2946,99 +2923,14 @@
     };
   });
 
-  const handleSocketMessage = (event: MessageEvent<string>) => {
-    try {
-      const parsed = JSON.parse(event.data) as {
-        type?: string;
-        payload?: unknown;
-      };
-
-      if (parsed.type === "live:state") {
-        const nextState = parseIncomingState(parsed.payload);
-
-        if (nextState) {
-          liveState = nextState;
-        }
-
-        return;
-      }
-
-      if (parsed.type === "display:connect" || parsed.type === "display:disconnect") {
-        void loadScreens();
-      }
-    } catch {
-      // Ignore malformed websocket frames
-    }
-  };
-
-  const clearReconnectTimer = () => {
-    if (reconnectTimer === null) {
-      return;
-    }
-
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-  };
-
-  const scheduleReconnect = () => {
-    if (reconnectTimer !== null) {
-      return;
-    }
-
-    connectionStatus = "reconnecting";
-
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = null;
-      connectWebSocket();
-    }, reconnectDelayMs);
-  };
-
-  const connectWebSocket = () => {
-    clearReconnectTimer();
-
-    if (websocket && websocket.readyState === WebSocket.OPEN) {
-      return;
-    }
-
-    connectionStatus = "connecting";
-
-    const socket = new WebSocket(wsUrl);
-    websocket = socket;
-
-    socket.addEventListener("open", () => {
-      connectionStatus = "connected";
-    });
-
-    socket.addEventListener("message", (event) => {
-      handleSocketMessage(event as MessageEvent<string>);
-    });
-
-    socket.addEventListener("close", () => {
-      if (websocket === socket) {
-        websocket = null;
-      }
-
-      scheduleReconnect();
-    });
-
-    socket.addEventListener("error", () => {
-      connectionStatus = "disconnected";
-    });
-  };
-
   $effect(() => {
     void Promise.all([loadPlugins(), loadThemes(), loadViewTemplates(), loadScreens()]);
     window.addEventListener("keydown", handleGlobalKeydown);
-    connectWebSocket();
+    websocketState.start();
 
     return () => {
-      clearReconnectTimer();
       window.removeEventListener("keydown", handleGlobalKeydown);
-
-      if (websocket) {
-        websocket.close();
-        websocket = null;
-      }
+      websocketState.stop();
     };
   });
 </script>
@@ -3048,7 +2940,7 @@
 </svelte:head>
 
 <div class="shell">
-  <TopNav connectionStatus={connectionStatus} onOpenSettings={openThemeManager} />
+  <TopNav connectionStatus={websocketState.connectionStatus} onOpenSettings={openThemeManager} />
 
   {#if loadDialogOpen}
     <div
@@ -3315,7 +3207,7 @@
       <ServiceBuilder
         items={serviceItems}
         selectedItemId={selectedServiceItemId}
-        liveItemId={liveState.currentItemId ?? null}
+        liveItemId={websocketState.liveState.currentItemId ?? null}
         {themes}
         {themeUpdatingItemId}
         removingItemId={removingServiceItemId}
@@ -3326,7 +3218,7 @@
       />
     </section>
 
-    <PreviewPane {liveState} />
+    <PreviewPane liveState={websocketState.liveState} />
 
     <ScreenManagementPanel
       {screens}
@@ -3340,10 +3232,10 @@
     <LiveControls
       hasServiceItems={serviceItems.length > 0}
       isConnected={isConnected}
-      isBlanked={liveState.blanked}
-      transitionType={liveState.transitionType ?? TransitionType.Fade}
-      mediaIsLive={liveState.slide?.pluginType === mediaPluginId}
-      mediaPlaybackState={liveState.mediaPlaybackState?.playbackState ?? "stopped"}
+      isBlanked={websocketState.liveState.blanked}
+      transitionType={websocketState.liveState.transitionType ?? TransitionType.Fade}
+      mediaIsLive={websocketState.liveState.slide?.pluginType === mediaPluginId}
+      mediaPlaybackState={websocketState.liveState.mediaPlaybackState?.playbackState ?? "stopped"}
       mediaPlaybackUpdating={mediaPlaybackUpdating}
       {transitionUpdating}
       onTransitionChange={handleTransitionChange}
