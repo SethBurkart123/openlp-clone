@@ -1,0 +1,231 @@
+{
+  "groupId": "manual-display-connection-ux",
+  "surface": "web-ui",
+  "toolsUsed": [
+    "agent-browser",
+    "curl"
+  ],
+  "assertions": [
+    {
+      "id": "VAL-CROSS-002",
+      "status": "pass",
+      "evidence": [
+        "Opened http://localhost:4101/display in the browser; page title was 'Worship Presenter Display' instead of a SvelteKit 404.",
+        "After the proxied display tab loaded, GET /api/screens returned a second online screen entry, confirming the proxied page established a working display connection."
+      ]
+    },
+    {
+      "id": "VAL-CROSS-003",
+      "status": "pass",
+      "evidence": [
+        "Clicked the control-panel TopNav 'Connect display' button and a new tab opened at http://localhost:4100/display.",
+        "The screen-management panel updated in real time and GET /api/screens showed Display 1 online without refreshing the control panel."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-001",
+      "status": "pass",
+      "evidence": [
+        "Annotated control-panel screenshot showed a prominent TopNav 'Connect display' button.",
+        "Clicking it opened a new browser tab at http://localhost:4100/display."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-002",
+      "status": "fail",
+      "evidence": [
+        "Fresh control-panel state rendered the share URL as http://localhost:4100/display in both the onboarding/empty-state copy and screen-management area.",
+        "Attempting to open the control panel via the machine LAN IP (http://192.168.1.97:4101) failed with ERR_CONNECTION_REFUSED, so the user-facing share URL remained localhost-only instead of LAN-accessible."
+      ],
+      "reason": "The displayed share URL used localhost rather than a LAN-accessible host."
+    },
+    {
+      "id": "VAL-DISPLAY-003",
+      "status": "pass",
+      "evidence": [
+        "Clicked the 'Copy display URL' button over HTTP and the UI showed the transient confirmation text 'Copied!'.",
+        "The copy affordance was adjacent to the rendered display URL in the empty state."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-004",
+      "status": "pass",
+      "evidence": [
+        "The empty state rendered an img element with alt text 'QR code for display URL' and a data:image/png QR payload sized 178x178.",
+        "The QR code was shown immediately below the display URL and connection instructions in the screen-management empty state."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-005",
+      "status": "pass",
+      "evidence": [
+        "Navigating directly to http://localhost:4101/display served the display page with title 'Worship Presenter Display'.",
+        "The proxied display connected to the server and appeared as an online screen in GET /api/screens."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-006",
+      "status": "fail",
+      "evidence": [
+        "Before the restart, connected displays were named Display 1 / Display 2 / Display 3 and a renamed screen showed as Main Projector.",
+        "After stopping and restarting the server, GET /api/screens returned the same client IDs with reassigned names Display 1 and Display 2; the custom name Main Projector was lost and numbering changed across reconnects."
+      ],
+      "reason": "Friendly names were not stable across reconnects/server restart for the same client IDs."
+    },
+    {
+      "id": "VAL-DISPLAY-007",
+      "status": "pass",
+      "evidence": [
+        "Reading the first screen-name input returned 'Display 1' while the raw UUID remained visible only as secondary metadata beneath the field.",
+        "Later, after a custom rename, the input value showed 'Main Projector' while the UUID stayed below as metadata."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-008",
+      "status": "pass",
+      "evidence": [
+        "With the server stopped, the display showed a full-screen connection overlay covering the 1280x720 viewport.",
+        "The overlay text included the current status, retry messaging, and troubleshooting guidance: 'Make sure the Worship Presenter server is running. The display will connect automatically when the server is available.'"
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-009",
+      "status": "pass",
+      "evidence": [
+        "After the server restarted, the same display tab reconnected and getComputedStyle(#connection-overlay).opacity returned 0.",
+        "The live slide text 'utv-display-a line 1' was visible again once the connection recovered."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-010",
+      "status": "pass",
+      "evidence": [
+        "During the outage, the overlay status changed to 'RECONNECTING… · MAIN-PROJECTOR'.",
+        "Overlay copy included both an incrementing attempt counter and countdown text such as 'Attempt 17' and 'Retry in 4s'."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-011",
+      "status": "pass",
+      "evidence": [
+        "After resetting the database, the initial control-panel view showed a 'Getting Started' onboarding checklist.",
+        "The checklist listed the three expected steps: Create a Service, Connect a Display, and Go Live."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-012",
+      "status": "pass",
+      "evidence": [
+        "Clicking the onboarding's Create Service action first focused the step details, then clicking the visible Create Service button created 'Service 3/10/2026'.",
+        "The checklist updated to show the Create a Service step as complete."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-013",
+      "status": "pass",
+      "evidence": [
+        "The onboarding and empty state exposed actionable connection info: URL, copy button, QR code, and buttons to connect/open the display.",
+        "Once a display connected, the checklist showed the Connect a Display step as completed."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-014",
+      "status": "pass",
+      "evidence": [
+        "On first load the Go Live onboarding step was disabled.",
+        "After creating a service, connecting a display, and adding content, clicking the step revealed guidance and an actionable Go Live button that successfully sent the service live."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-015",
+      "status": "fail",
+      "evidence": [
+        "Immediately after completing the full guided flow, the checklist collapsed out of the main layout.",
+        "After a control-panel reload, the 'Getting Started' checklist reappeared with completed checkmarks, so it still occupied screen space after completion."
+      ],
+      "reason": "Checklist completion was not durable; it returned after reload instead of staying hidden/collapsed."
+    },
+    {
+      "id": "VAL-DISPLAY-016",
+      "status": "pass",
+      "evidence": [
+        "In the fresh no-screen state, Screen Management showed 'No display screens yet' plus the full display URL, copy/open controls, QR code, and instructions to open the URL on another device.",
+        "This content was visible before any screens were connected."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-017",
+      "status": "fail",
+      "evidence": [
+        "Renaming Display 1 to Main Projector updated the input field immediately and GET /api/screens returned screenName: Main Projector before the restart.",
+        "After stopping and restarting the server, GET /api/screens showed the same client ID renamed back to Display 2, so the custom name did not persist across reconnection."
+      ],
+      "reason": "Custom screen renames persisted across a page refresh but were lost after reconnect/server restart."
+    },
+    {
+      "id": "VAL-DISPLAY-018",
+      "status": "pass",
+      "evidence": [
+        "Starting from a fresh database, the entire control-panel flow was completed using only in-app prompts: create a service, create content, add it to the service, connect a display, and go live.",
+        "After going live, the display rendered the slide text 'utv-display-a line 1'."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-019",
+      "status": "pass",
+      "evidence": [
+        "With three display clients connected, GET /api/screens returned distinct friendly names Display 1, Display 2, and Display 3 before the restart.",
+        "The control panel rendered separate editable rows for each connected display."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-020",
+      "status": "fail",
+      "evidence": [
+        "The rendered share URL used localhost: http://localhost:4100/display.",
+        "Opening the control panel via the LAN IP failed, so the UI never exposed a LAN-accessible host for sharing to other devices."
+      ],
+      "reason": "Display sharing remained localhost-based rather than using a LAN-accessible hostname/address."
+    },
+    {
+      "id": "VAL-DISPLAY-021",
+      "status": "pass",
+      "evidence": [
+        "Connecting additional display tabs updated Screen Management without a page refresh and added new rows in real time.",
+        "Closing one isolated display session changed that row from online to offline within about two seconds while the control panel stayed on the same page."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-022",
+      "status": "fail",
+      "evidence": [
+        "With the server stopped, opening http://localhost:4100/display failed at navigation time with ERR_CONNECTION_REFUSED, so no overlay could be shown.",
+        "Opening the proxied path http://localhost:4101/display while the server was down produced a blank gray page instead of the display shell with a connection overlay."
+      ],
+      "reason": "The display page could not present the expected auto-connecting overlay when the server was not yet started."
+    },
+    {
+      "id": "VAL-DISPLAY-023",
+      "status": "pass",
+      "evidence": [
+        "After the server restarted, the existing display tab automatically reconnected and the status indicator returned to CONNECTED.",
+        "The live slide text 'utv-display-a line 1' was restored on the display after reconnection."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-024",
+      "status": "pass",
+      "evidence": [
+        "At 375x812 during the reconnect overlay state, document.documentElement.scrollWidth stayed <= window.innerWidth and the overlay remained readable.",
+        "At 768x1024 during both overlay and connected live states, there was still no horizontal scroll and the display content remained visible in screenshots."
+      ]
+    }
+  ],
+  "frictions": [
+    "Task-based flow-validator subagent launch failed with 'Invalid model: custom:GPT-5.4', so the validation was executed manually in this session.",
+    "agent-browser get text body on the display page includes hidden overlay/script text, so screenshots plus targeted DOM queries were more reliable than body-text dumps for display assertions.",
+    "The control-panel dev server did not accept connections on the machine LAN IP during validation, which limited LAN-share verification and reinforced the localhost URL issue."
+  ],
+  "blockers": [],
+  "summary": "Manual browser validation covered the full display-connection UX milestone. Most guided-flow and reconnect behaviors worked, but the share URL stayed localhost-based, the checklist returned after reload, names did not survive reconnect/server restart, and opening the display before the server is up did not show the expected overlay."
+}
