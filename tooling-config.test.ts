@@ -193,4 +193,13 @@ describe("developer tooling configuration", () => {
       "node ../../node_modules/vitest/vitest.mjs run --config ./vitest.config.ts"
     );
   });
+
+  test("control-panel build keeps Svelte client internals in one client chunk", () => {
+    const viteConfigText = readText("packages/control-panel/vite.config.ts");
+
+    expect(viteConfigText).toContain("manualChunksForClientBuild");
+    expect(viteConfigText).toContain("node_modules/svelte/src/index-client.js");
+    expect(viteConfigText).toContain("node_modules/svelte/src/internal/client/");
+    expect(viteConfigText).toContain("manualChunks: manualChunksForClientBuild");
+  });
 });

@@ -9,6 +9,17 @@ const displayShellHtml = readFileSync(new URL("../display/public/index.html", im
 
 const DISPLAY_UPSTREAM_URL = "http://localhost:4100/display";
 
+const manualChunksForClientBuild = (id: string) => {
+  if (
+    id.includes("node_modules/svelte/src/index-client.js") ||
+    id.includes("node_modules/svelte/src/internal/client/")
+  ) {
+    return "svelte-client";
+  }
+
+  return undefined;
+};
+
 const resolveLanShareHost = (): string | null => {
   const interfaces = networkInterfaces();
 
@@ -75,6 +86,13 @@ const createDisplayShellPlugin = () => ({
 });
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: manualChunksForClientBuild
+      }
+    }
+  },
   define: {
     __WORSHIP_PRESENTER_DEV_LAN_HOST__: JSON.stringify(resolveLanShareHost())
   },
