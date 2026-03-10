@@ -1,66 +1,33 @@
 {
   "milestone": "display-connection-ux",
-  "round": 1,
-  "status": "fail",
+  "round": 2,
+  "status": "pass",
   "assertionsSummary": {
-    "total": 26,
-    "passed": 20,
-    "failed": 6,
+    "total": 6,
+    "passed": 6,
+    "failed": 0,
     "blocked": 0
   },
   "passedAssertions": [
-    "VAL-CROSS-002",
-    "VAL-CROSS-003",
-    "VAL-DISPLAY-001",
-    "VAL-DISPLAY-003",
-    "VAL-DISPLAY-004",
-    "VAL-DISPLAY-005",
-    "VAL-DISPLAY-007",
-    "VAL-DISPLAY-008",
-    "VAL-DISPLAY-009",
-    "VAL-DISPLAY-010",
-    "VAL-DISPLAY-011",
-    "VAL-DISPLAY-012",
-    "VAL-DISPLAY-013",
-    "VAL-DISPLAY-014",
-    "VAL-DISPLAY-016",
-    "VAL-DISPLAY-018",
-    "VAL-DISPLAY-019",
-    "VAL-DISPLAY-021",
-    "VAL-DISPLAY-023",
-    "VAL-DISPLAY-024"
+    "VAL-DISPLAY-002",
+    "VAL-DISPLAY-006",
+    "VAL-DISPLAY-015",
+    "VAL-DISPLAY-017",
+    "VAL-DISPLAY-020",
+    "VAL-DISPLAY-022"
   ],
-  "failedAssertions": [
+  "failedAssertions": [],
+  "blockedAssertions": [],
+  "appliedUpdates": [
     {
-      "id": "VAL-DISPLAY-002",
-      "reason": "The control panel displayed http://localhost:4100/display instead of a LAN-accessible host."
-    },
-    {
-      "id": "VAL-DISPLAY-006",
-      "reason": "Friendly screen names were reassigned after reconnect/server restart instead of staying attached to the same client IDs."
-    },
-    {
-      "id": "VAL-DISPLAY-015",
-      "reason": "The onboarding checklist returned after a reload even after the full flow had been completed."
-    },
-    {
-      "id": "VAL-DISPLAY-017",
-      "reason": "A renamed screen reverted to a generated display name after reconnect/server restart."
-    },
-    {
-      "id": "VAL-DISPLAY-020",
-      "reason": "Display sharing remained localhost-based rather than using a LAN-accessible host/address."
-    },
-    {
-      "id": "VAL-DISPLAY-022",
-      "reason": "Opening the display before the server was available did not render the expected connection overlay; direct URL failed and the proxied route showed a blank page."
+      "target": "user-testing.md",
+      "description": "Documented the recurring `Invalid model: custom:GPT-5.4` Task-launcher failure so future validators know to complete flow coverage manually when subagent delegation is unavailable.",
+      "source": "flow-report"
     }
   ],
-  "blockedAssertions": [],
-  "appliedUpdates": [],
-  "previousRound": null,
+  "previousRound": ".factory/validation/display-connection-ux/user-testing/synthesis.round-1.json",
   "notes": [
-    "Task-based flow-validator delegation failed because the subagent launcher rejected model 'custom:GPT-5.4', so equivalent user testing was executed manually in this session.",
-    "The strongest regressions were around share-host selection and persistence of display identity across reconnects/server restarts."
+    "Task-based flow-validator delegation still failed in this environment because the subagent launcher rejected model 'custom:GPT-5.4', so the rerun was executed manually in this validator session.",
+    "Round 2 covered only the previously failing assertions from round 1 and confirmed they now pass in the live user surface."
   ]
 }

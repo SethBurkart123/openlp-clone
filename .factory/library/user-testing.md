@@ -40,6 +40,7 @@ Testing surface, tools, URLs, setup steps, isolation notes, and known quirks.
 - Port 4100 may already be occupied by a healthy server between worker sessions; if start fails with EADDRINUSE, run the server healthcheck first and reuse the running service when healthy.
 - Browser WebSocket clients cannot set custom upgrade headers (for example, `x-client-id`), so reconnect identity must use query params, cookies, or an in-band first message protocol.
 - Media/Image upload flows may use dynamically created or hidden file inputs that are less stable for browser automation; if upload binding is flaky, verify resulting user-visible behavior in UI after a reliable upload path (for example, local API upload in the same environment).
+- The Task-based `user-testing-flow-validator` launcher is currently misconfigured in this environment and can fail immediately with `Invalid model: custom:GPT-5.4`; when that happens, execute the equivalent flow coverage manually in the validator session and write the flow report yourself.
 
 ## Flow Validator Guidance: web-ui
 - Always use a unique namespace prefix for test data (for example `utv-r2-a`, `utv-r2-b`) and only operate on items with your assigned prefix.

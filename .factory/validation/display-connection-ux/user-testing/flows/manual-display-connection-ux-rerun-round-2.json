@@ -1,0 +1,64 @@
+{
+  "groupId": "manual-display-connection-ux-rerun-round-2",
+  "surface": "web-ui",
+  "toolsUsed": [
+    "agent-browser",
+    "curl",
+    "python3 .factory/scripts/stop-dev-server.py"
+  ],
+  "assertions": [
+    {
+      "id": "VAL-DISPLAY-002",
+      "status": "pass",
+      "evidence": [
+        "In the control-panel onboarding Connect a Display step, the rendered share URL was `http://192.168.1.97:4101/display`, not a localhost URL.",
+        "`curl -I http://192.168.1.97:4101` returned `HTTP/1.1 200 OK`, confirming the surfaced host was locally reachable on the machine's LAN address."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-006",
+      "status": "pass",
+      "evidence": [
+        "Before renaming, `GET /api/screens` returned the active display client `display-c722d18d-6f7e-4d1d-b3d2-77e3c6dfa967` with the friendly generated name `Display 4`.",
+        "After reconnecting the display tab and then restarting the server, `GET /api/screens` still returned the same `clientId` and reused the persisted screen record instead of assigning a new generated display name."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-015",
+      "status": "pass",
+      "evidence": [
+        "I completed the remaining onboarding flow in-app by creating a service, adding the existing `utv-display-a slide set` item to the service, and clicking Go Live; the checklist disappeared immediately afterward.",
+        "After reloading `http://localhost:4101/`, the page no longer contained `Getting Started` or `Complete these steps to start presenting.`, confirming the checklist stayed hidden when the completed setup still existed."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-017",
+      "status": "pass",
+      "evidence": [
+        "Renaming the active screen to `utv-r2-main-projector` updated `GET /api/screens` immediately for client `display-c722d18d-6f7e-4d1d-b3d2-77e3c6dfa967`.",
+        "After reloading the display tab and restarting the server, `GET /api/screens` still returned `screenName: utv-r2-main-projector` for the same client ID, and the control-panel screen-name input value after reload was also `utv-r2-main-projector`."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-020",
+      "status": "pass",
+      "evidence": [
+        "The control panel surfaced the share URL as `http://192.168.1.97:4101/display`, using the machine's LAN host address rather than `localhost` or `127.0.0.1`.",
+        "The same LAN host remained visible in the rendered Connect a Display onboarding content and was reachable via `curl` from the local machine."
+      ]
+    },
+    {
+      "id": "VAL-DISPLAY-022",
+      "status": "pass",
+      "evidence": [
+        "With the server stopped, opening a new tab at `http://localhost:4101/display` rendered the display shell titled `Worship Presenter Display` and showed the overlay text `Reconnecting to Server ... Attempt 3 Retry in 1s ... The display will connect automatically when the server is available.` with `#connection-overlay` opacity `1`.",
+        "After restarting the server, the same already-open display tab auto-recovered without a manual reload: the status indicator changed to `CONNECTED` and `#connection-overlay` opacity became `0`."
+      ]
+    }
+  ],
+  "frictions": [
+    "Task-based flow-validator delegation still failed in this environment with `Invalid model: custom:GPT-5.4`, so the rerun was executed manually in this validator session."
+  ],
+  "blockers": [],
+  "summary": "Manual rerun validation confirmed the previously failing display-connection UX assertions now pass: the share URL uses the LAN host, the proxied display shell works before the server is up, screen identity survives reconnects and server restarts, and the onboarding checklist stays hidden after completion."
+}
