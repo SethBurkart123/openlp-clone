@@ -1,0 +1,26 @@
+{
+  "featureId": "dx-readme-and-contributing-guides",
+  "reviewedAt": "2026-03-10T01:38:20Z",
+  "commitId": "bc33f13d258a39760e5e8dbb47a44a13ef3fd0a1",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "The documentation rewrite matches the feature brief: README now describes the turbo-based quick start, root scripts, prerequisites, package architecture, and CONTRIBUTING handoff, while the new CONTRIBUTING guide covers branch naming, PR expectations, plugin-extension workflow, and local development flow with details that align to the current repository layout and scripts.",
+    "issues": []
+  },
+  "sharedStateObservations": [
+    {
+      "area": "knowledge",
+      "observation": "Mission AGENTS.md still says root `bun test` excludes control-panel tests, but the current root script now runs `turbo run test`, which includes the control-panel package. That guidance is stale and can mislead later workers or validators about what the root test command covers.",
+      "evidence": "`/Users/cayden/.factory/missions/2410d84b-83be-431c-9751-48c18b56d811/AGENTS.md:41` says control-panel tests still require a separate command, while `/Users/cayden/Documents/openlp-clone/package.json:16` defines `test` as `bun test ./tooling-config.test.ts && turbo run test`."
+    },
+    {
+      "area": "skills",
+      "observation": "The assigned `infra-worker` skill is a poor fit for this docs-focused DX feature: its procedure mandates tests-first TDD for infrastructure code, but this feature appropriately consisted of README/CONTRIBUTING edits plus smoke-check verification. The skill likely needs a docs/DX exception or a more suitable worker skill for contributor-guide work.",
+      "evidence": "`/Users/cayden/Documents/openlp-clone/.factory/skills/infra-worker/SKILL.md:37` requires 'Write Tests First (TDD)'. The reviewed feature description in `features.json` is documentation-only, and the extracted transcript skeleton/handoff show README and CONTRIBUTING edits followed by verification commands rather than test-first implementation steps."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Pass. I reviewed the feature metadata, handoff, transcript skeleton, and commit `bc33f13d258a39760e5e8dbb47a44a13ef3fd0a1`, then cross-checked the new README and CONTRIBUTING content against the current repo scripts, package layout, plugin wiring, and service config. I found no blocking or non-blocking issues in the docs themselves; the only follow-up items are shared-state updates for stale AGENTS guidance and the overly code-centric infra-worker skill procedure."
+}

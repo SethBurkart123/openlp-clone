@@ -1,0 +1,39 @@
+{
+  "featureId": "dx-turbo-tooling-and-setup",
+  "reviewedAt": "2026-03-10T01:40:17Z",
+  "commitId": "72ebf2dd48d253512127bd5d87231fde1bfbfbfe",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The Turbo-based DX foundation work is mostly solid: the root scripts, portable init script, per-package test/typecheck/lint wiring, and service manifest all move the repo toward a repeatable monorepo workflow. The remaining gap is that the new root build command is still effectively control-panel-only, so the feature does not fully satisfy the promised workspace-wide build coverage.",
+    "issues": [
+      {
+        "file": "/Users/cayden/Documents/openlp-clone/package.json",
+        "line": 15,
+        "severity": "blocking",
+        "description": "`bun run build` delegates to `turbo run build`, but only `packages/control-panel/package.json:8` defines a `build` script. A repo-wide search of `packages/**/package.json` finds no other workspace build task, and the handoff itself reports only that Turbo built the control-panel output (`handoffs/...64c17c0b-2ba9-4bab-8410-27974a1fb000.json:48`). That means the root build still validates a single package instead of the workspace-wide build behavior promised in `features.json`."
+      },
+      {
+        "file": "/Users/cayden/Documents/openlp-clone/tooling-config.test.ts",
+        "line": 108,
+        "severity": "non_blocking",
+        "description": "The new config test only enforces workspace `test`, `typecheck`, and `lint` coverage (`tooling-config.test.ts:113-117`) and never asserts workspace `build` scripts. Because of that, the feature's own regression test suite cannot catch the missing workspace-wide build coverage above."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "knowledge",
+      "observation": "Mission AGENTS guidance is now stale for root testing. It still says root `bun test` excludes the control-panel suite, but this feature changed the root script to run `turbo run test`, which includes the control-panel package.",
+      "evidence": "`/Users/cayden/.factory/missions/2410d84b-83be-431c-9751-48c18b56d811/AGENTS.md:41` says control-panel tests still require a separate command, while `/Users/cayden/Documents/openlp-clone/package.json:16` defines `test` as `bun test ./tooling-config.test.ts && turbo run test`."
+    },
+    {
+      "area": "skills",
+      "observation": "The `infra-worker` procedure says infra tasks should consult `.factory/research/`, but this session only listed that directory and never read a research doc while still reporting `followedProcedure: true`. Either the skill should relax that requirement for straightforward DX tooling work, or the handoff checklist should treat skipping research as a deviation.",
+      "evidence": "`/Users/cayden/Documents/openlp-clone/.factory/skills/infra-worker/SKILL.md:27` requires checking `.factory/research/`. The transcript skeleton in `/Users/cayden/.factory/missions/2410d84b-83be-431c-9751-48c18b56d811/worker-transcripts.jsonl` for session `64c17c0b-2ba9-4bab-8410-27974a1fb000` contains an `LS` of `/Users/cayden/Documents/openlp-clone/.factory/research` but no `Read` from that directory (confirmed by a transcript scan showing `HAS_RESEARCH_READ=False`), while the handoff marks `followedProcedure` true at `/Users/cayden/.factory/missions/2410d84b-83be-431c-9751-48c18b56d811/handoffs/2026-03-10T01-14-15-021Z__dx-turbo-tooling-and-setup__64c17c0b-2ba9-4bab-8410-27974a1fb000.json:110`."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Fail. I reviewed the feature metadata, handoff, transcript skeleton, and commit `72ebf2dd48d253512127bd5d87231fde1bfbfbfe`, then cross-checked the DX tooling files and workspace package scripts. Most of the monorepo tooling work is correct, but the root `build` command still only exercises the control-panel package, so the feature misses its workspace-wide build requirement; I also noted stale AGENTS guidance and a skill/procedure mismatch in shared state."
+}

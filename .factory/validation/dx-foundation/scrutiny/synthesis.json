@@ -1,0 +1,69 @@
+{
+  "milestone": "dx-foundation",
+  "round": 1,
+  "status": "fail",
+  "validatorsRun": {
+    "test": {
+      "passed": true,
+      "command": "bun run test",
+      "exitCode": 0
+    },
+    "typecheck": {
+      "passed": true,
+      "command": "bun run typecheck",
+      "exitCode": 0
+    },
+    "lint": {
+      "passed": true,
+      "command": "bun run lint",
+      "exitCode": 0
+    }
+  },
+  "reviewsSummary": {
+    "total": 2,
+    "passed": 1,
+    "failed": 1,
+    "failedFeatures": [
+      "dx-turbo-tooling-and-setup"
+    ]
+  },
+  "blockingIssues": [
+    {
+      "featureId": "dx-turbo-tooling-and-setup",
+      "severity": "blocking",
+      "description": "Root `bun run build` delegates to `turbo run build`, but only `packages/control-panel/package.json` defines a `build` script. The DX foundation feature therefore still validates a single package instead of providing the workspace-wide build coverage promised in the milestone scope."
+    }
+  ],
+  "appliedUpdates": [
+    {
+      "target": "library",
+      "description": "Updated `.factory/library/environment.md` to record that root `bun test` now runs `turbo run test` and includes the control-panel Vitest suite, with the package-scoped frontend command reserved for narrower iteration.",
+      "sourceFeature": "dx-turbo-tooling-and-setup"
+    }
+  ],
+  "suggestedGuidanceUpdates": [
+    {
+      "target": "AGENTS.md",
+      "suggestion": "Update mission guidance to state that root `bun test` now includes the control-panel suite via `turbo run test`; the separate control-panel test command should be described as a scoped iteration shortcut rather than a required full-validation step.",
+      "evidence": "Both dx-foundation reviews flagged `AGENTS.md` line 41 as stale because it says root `bun test` excludes control-panel tests, while `package.json` now defines `test` as `bun test ./tooling-config.test.ts && turbo run test`.",
+      "isSystemic": true
+    },
+    {
+      "target": "infra-worker skill",
+      "suggestion": "Clarify or relax the `infra-worker` procedure for docs and DX-tooling features so workers can treat `.factory/research/` review and test-first implementation as conditional when the change is documentation-only or config-oriented with no meaningful new executable surface.",
+      "evidence": "The dx-turbo-tooling review found the procedure mandates reading `.factory/research/` and the handoff still claimed full compliance after only listing that directory, while the dx-readme/docs review found the same skill's TDD-first requirement mismatched a documentation-only feature that was correctly verified with smoke checks instead.",
+      "isSystemic": true
+    }
+  ],
+  "rejectedObservations": [
+    {
+      "observation": "Duplicate AGENTS.md stale-root-test observation from the second review report.",
+      "reason": "duplicate"
+    },
+    {
+      "observation": "Overlapping infra-worker skill-fit observations from the two review reports.",
+      "reason": "duplicate"
+    }
+  ],
+  "previousRound": null
+}

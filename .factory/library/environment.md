@@ -17,3 +17,7 @@ Environment variables, external dependencies, and setup notes.
 - Drizzle ORM: Database ORM with SQLite driver (`bun:sqlite`)
 - SvelteKit 2 with Svelte 5: Frontend framework in SPA mode
 - No external services or API keys required
+
+## Validation Workflow
+- Root `bun test` runs `bun test ./tooling-config.test.ts && turbo run test`, so it includes the control-panel Vitest suite alongside backend/core/plugin tests.
+- Use `bun run --filter @worship-presenter/control-panel test` when you need a narrower frontend-only test loop.
