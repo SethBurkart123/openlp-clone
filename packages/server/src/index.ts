@@ -4,6 +4,7 @@ import { initializeDatabase } from "./db/migrate";
 import { PluginManager } from "./plugin-manager";
 import { createThemeEngine, createThemeStore } from "./themes/store";
 import { createServiceStore } from "./services/store";
+import { createScreenStore } from "./screens/store";
 import { createCustomSlidesStore } from "./plugins/custom-slides-store";
 import { createSongsStore } from "./plugins/songs-store";
 import { createImagesStore } from "./plugins/images-store";
@@ -21,6 +22,7 @@ const pluginManager = new PluginManager({
 
 const { app, loadDefaultPlugins } = createApp({
   themeStore,
+  screenStore: createScreenStore(databaseConnection.db),
   serviceStore: createServiceStore(databaseConnection.db),
   customSlidesStore: createCustomSlidesStore(databaseConnection.db),
   songsStore: createSongsStore(databaseConnection.db),

@@ -9,6 +9,8 @@ import type {
   SyncTypedMessage,
   ViewTemplate
 } from "@worship-presenter/core";
+import type { PersistedScreenRecord, ScreenStore } from "../screens/store";
+import { createInMemoryScreenStore } from "../screens/store";
 
 const DISPLAY_TOPIC = "display";
 const CONTROL_TOPIC = "control";
@@ -104,6 +106,10 @@ export interface SyncViewTemplateRegistry {
   getTemplate(templateId: string): ViewTemplate | null;
 }
 
+interface TrackedScreenRecord extends ScreenRecord {
+  displayNumber: number;
+}
+
 interface ActiveConnection {
   clientId: string;
   connectionType: ConnectionType;
@@ -120,14 +126,24 @@ export interface TrackedConnection {
   screenId: string | null;
 }
 
+export interface WebSocketSyncEngineOptions {
+  screenStore?: ScreenStore;
+}
+
 export class WebSocketSyncEngine {
   private readonly connectionsByKey = new Map<object, ActiveConnection>();
   private readonly socketsByTopic = new Map<SyncTopic, Set<object>>();
   private readonly knownClientIds = new Set<string>();
-  private readonly knownScreens = new Map<string, ScreenRecord>();
+  private readonly knownScreens = new Map<string, TrackedScreenRecord>();
+  private readonly screenStore: ScreenStore;
   private templateRegistry: SyncViewTemplateRegistry | null = null;
   private liveState: LiveStatePayload = INITIAL_LIVE_STATE;
   private nextDisplayNumber = 1;
+
+  public constructor(options: WebSocketSyncEngineOptions = {}) {
+    this.screenStore = options.screenStore ?? createInMemoryScreenStore();
+    this.nextDisplayNumber = this.screenStore.getNextDisplayNumber();
+  }
 
   public handleOpen(socket: SyncSocket, meta: ConnectionMeta): TrackedConnection {
     const clientId = meta.requestedClientId && meta.requestedClientId.trim() !== "" ? meta.requestedClientId : createClientId();
@@ -317,12 +333,12 @@ export class WebSocketSyncEngine {
   }
 
   public getScreens(): ScreenRecord[] {
-    return [...this.knownScreens.values()].map((screen) => ({ ...screen }));
+    return [...this.knownScreens.values()].map((screen) => this.toPublicScreenRecord(screen));
   }
 
   public getScreen(screenId: string): ScreenRecord | null {
     const existing = this.knownScreens.get(screenId);
-    return existing ? { ...existing } : null;
+    return existing ? this.toPublicScreenRecord(existing) : null;
   }
 
   public setTemplateRegistry(registry: SyncViewTemplateRegistry): void {
@@ -346,14 +362,15 @@ export class WebSocketSyncEngine {
       return null;
     }
 
-    const updated: ScreenRecord = {
+    const updated: TrackedScreenRecord = {
       ...existing,
       assignedTemplate: normalizedTemplate
     };
 
     this.knownScreens.set(screenId, updated);
+    this.persistScreen(updated);
     this.pushLiveStateToScreen(updated.screenId);
-    return { ...updated };
+    return this.toPublicScreenRecord(updated);
   }
 
   public updateScreenName(screenId: string, screenName: string): ScreenRecord | null {
@@ -369,20 +386,25 @@ export class WebSocketSyncEngine {
       return null;
     }
 
-    const updated: ScreenRecord = {
+    const updated: TrackedScreenRecord = {
       ...existing,
       screenName: normalizedName
     };
 
     this.knownScreens.set(screenId, updated);
+    this.persistScreen(updated);
     this.pushLiveStateToScreen(updated.screenId);
-    return { ...updated };
+    return this.toPublicScreenRecord(updated);
   }
 
-  private generateFriendlyDisplayName(): string {
-    const name = `Display ${this.nextDisplayNumber}`;
-    this.nextDisplayNumber++;
-    return name;
+  private allocateDisplayNumber(): number {
+    const displayNumber = this.nextDisplayNumber;
+    this.nextDisplayNumber += 1;
+    return displayNumber;
+  }
+
+  private generateFriendlyDisplayName(displayNumber: number): string {
+    return `Display ${displayNumber}`;
   }
 
   private syncScreenOnConnect(connectionType: ConnectionType, clientId: string): ScreenRecord | null {
@@ -392,27 +414,31 @@ export class WebSocketSyncEngine {
 
     const screenId = parseScreenIdFromClientId(clientId);
     const existing = this.knownScreens.get(screenId);
+    const persisted = existing ? null : this.screenStore.getScreen(screenId);
+    const displayNumber = existing?.displayNumber ?? persisted?.displayNumber ?? this.allocateDisplayNumber();
 
     const activeConnection = [...this.connectionsByKey.values()].find(
       (candidate) => candidate.connectionType === "display" && candidate.screenId === screenId
     );
 
-    const next: ScreenRecord = {
+    const next: TrackedScreenRecord = {
       screenId,
-      screenName: existing?.screenName ?? this.generateFriendlyDisplayName(),
-      assignedTemplate: existing?.assignedTemplate ?? "main-projector",
+      screenName: existing?.screenName ?? persisted?.screenName ?? this.generateFriendlyDisplayName(displayNumber),
+      assignedTemplate: existing?.assignedTemplate ?? persisted?.assignedTemplate ?? "main-projector",
       connectionStatus: "online",
-      clientId
+      clientId,
+      displayNumber
     };
 
     this.knownScreens.set(screenId, next);
+    this.persistScreen(next);
 
     if (activeConnection) {
       activeConnection.screenId = screenId;
       activeConnection.clientId = clientId;
     }
 
-    return { ...next };
+    return this.toPublicScreenRecord(next);
   }
 
   private syncScreenOnDisconnect(connection: ActiveConnection): ScreenRecord | null {
@@ -433,14 +459,35 @@ export class WebSocketSyncEngine {
         candidate.socketKey !== connection.socketKey
     );
 
-    const next: ScreenRecord = {
+    const next: TrackedScreenRecord = {
       ...existing,
       connectionStatus: activeConnection ? "online" : "offline",
       clientId: activeConnection?.clientId ?? null
     };
 
     this.knownScreens.set(connection.screenId, next);
-    return { ...next };
+    return this.toPublicScreenRecord(next);
+  }
+
+  private persistScreen(screen: TrackedScreenRecord): void {
+    const persisted: PersistedScreenRecord = {
+      screenId: screen.screenId,
+      screenName: screen.screenName,
+      assignedTemplate: screen.assignedTemplate,
+      displayNumber: screen.displayNumber
+    };
+
+    this.screenStore.saveScreen(persisted);
+  }
+
+  private toPublicScreenRecord(screen: TrackedScreenRecord): ScreenRecord {
+    return {
+      screenId: screen.screenId,
+      screenName: screen.screenName,
+      assignedTemplate: screen.assignedTemplate,
+      connectionStatus: screen.connectionStatus,
+      clientId: screen.clientId
+    };
   }
 
   private attachRenderHints(slidePayload: unknown, screen: ScreenRecord): unknown {

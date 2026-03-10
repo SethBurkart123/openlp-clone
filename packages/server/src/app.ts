@@ -18,6 +18,7 @@ import { createInMemoryServiceStore, type ServiceStore } from "./services/store"
 import { createLiveEngine, type LiveEngine } from "./live/live-engine";
 import { createLiveRoutes } from "./live/routes";
 import { createScreenRoutes } from "./screens/routes";
+import { createInMemoryScreenStore, type ScreenStore } from "./screens/store";
 import { createViewTemplateRegistry, createViewTemplateRoutes } from "./view-template-registry";
 import { createInMemoryCustomSlidesStore, type CustomSlidesStore } from "./plugins/custom-slides-store";
 import { createInMemorySongsStore, type SongsStore } from "./plugins/songs-store";
@@ -57,6 +58,7 @@ interface PluginRegistry {
 
 export interface CreateAppOptions {
   syncEngine?: WebSocketSyncEngine;
+  screenStore?: ScreenStore;
   themeStore?: ThemeStore;
   pluginManager?: PluginRegistry;
   serviceStore?: ServiceStore;
@@ -177,7 +179,8 @@ const loadDefaultPlugins = async (pluginManager: PluginRegistry): Promise<void> 
 };
 
 export const createApp = (options: CreateAppOptions = {}) => {
-  const syncEngine = options.syncEngine ?? new WebSocketSyncEngine();
+  const screenStore = options.screenStore ?? createInMemoryScreenStore();
+  const syncEngine = options.syncEngine ?? new WebSocketSyncEngine({ screenStore });
   const themeStore = options.themeStore ?? createInMemoryThemeStore();
 
   const serviceStore = options.serviceStore ?? createInMemoryServiceStore();

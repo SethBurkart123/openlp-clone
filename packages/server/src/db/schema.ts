@@ -101,6 +101,13 @@ export const mediaFiles = sqliteTable("media_files", {
     .default(sql`(unixepoch() * 1000)`)
 });
 
+export const screens = sqliteTable("screens", {
+  screenId: text("screen_id").primaryKey(),
+  screenName: text("screen_name").notNull(),
+  assignedTemplate: text("assigned_template").notNull(),
+  displayNumber: integer("display_number").notNull()
+});
+
 export const songSections = sqliteTable("song_sections", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   songId: integer("song_id")
