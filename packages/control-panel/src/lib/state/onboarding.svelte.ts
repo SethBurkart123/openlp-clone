@@ -1,4 +1,8 @@
-import type { ServiceSummary, ScreenSummary } from "$lib/types";
+import type { ControlLiveState, ServiceSummary, ScreenSummary } from "$lib/types";
+
+export const onboardingCompletionStorageKey = "worship-presenter.onboarding-complete";
+
+type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
 export type OnboardingStepId = "create-service" | "connect-display" | "go-live";
 
@@ -12,10 +16,14 @@ export interface OnboardingStep {
 
 export interface OnboardingStateOptions {
   getCurrentService: () => ServiceSummary | null;
+  getCurrentLiveServiceId?: () => string | null | undefined;
   getScreens: () => ScreenSummary[];
   getIsLive: () => boolean;
+  getLiveState?: () => Pick<ControlLiveState, "state" | "currentServiceId"> | null;
+  getHasHydratedState?: () => boolean;
   onCreateService: () => Promise<unknown>;
   onGoLive: () => void;
+  storage?: StorageLike | null;
 }
 
 export interface OnboardingState {
@@ -24,6 +32,30 @@ export interface OnboardingState {
   readonly steps: OnboardingStep[];
   dismiss: () => void;
 }
+
+const resolveStorage = (storage?: StorageLike | null): StorageLike | null => {
+  if (storage !== undefined) {
+    return storage;
+  }
+
+  return typeof localStorage === "undefined" ? null : localStorage;
+};
+
+const readPersistedCompletion = (storage: StorageLike | null): boolean => {
+  try {
+    return storage?.getItem(onboardingCompletionStorageKey) === "true";
+  } catch {
+    return false;
+  }
+};
+
+const persistCompletion = (storage: StorageLike | null, value: boolean) => {
+  try {
+    storage?.setItem(onboardingCompletionStorageKey, value ? "true" : "false");
+  } catch {
+    // Ignore storage failures and keep runtime behavior working.
+  }
+};
 
 /**
  * Manages the first-run onboarding checklist.
@@ -35,12 +67,20 @@ export interface OnboardingState {
  */
 export const createOnboardingState = (options: OnboardingStateOptions): OnboardingState => {
   const { getCurrentService, getScreens, getIsLive, onCreateService, onGoLive } = options;
+  const getCurrentLiveServiceId = options.getCurrentLiveServiceId ?? (() => null);
+  const getLiveState = options.getLiveState ?? (() => null);
+  const getHasHydratedState = options.getHasHydratedState ?? (() => true);
+  const storage = resolveStorage(options.storage);
 
+  const liveState = $derived(getLiveState());
   let dismissed = $state(false);
+  let hasPersistedCompletion = $state(readPersistedCompletion(storage));
 
-  const hasService = $derived(getCurrentService() !== null);
+  const hasService = $derived(
+    getCurrentService() !== null || Boolean(liveState?.currentServiceId?.trim()) || Boolean(getCurrentLiveServiceId()?.trim())
+  );
   const hasScreens = $derived(getScreens().some((s) => s.connectionStatus === "online"));
-  const isLive = $derived(getIsLive());
+  const isLive = $derived(liveState?.state === "live" || getIsLive());
 
   const steps = $derived<OnboardingStep[]>([
     {
@@ -67,8 +107,25 @@ export const createOnboardingState = (options: OnboardingStateOptions): Onboardi
   ]);
 
   const allComplete = $derived(steps.every((step) => step.completed));
+  const shouldHoldHidden = $derived(hasPersistedCompletion && !getHasHydratedState());
 
-  const visible = $derived(!dismissed && !allComplete);
+  const visible = $derived(!dismissed && !allComplete && !shouldHoldHidden);
+
+  $effect(() => {
+    if (allComplete) {
+      if (!hasPersistedCompletion) {
+        hasPersistedCompletion = true;
+      }
+
+      persistCompletion(storage, true);
+      return;
+    }
+
+    if (hasPersistedCompletion && getHasHydratedState()) {
+      hasPersistedCompletion = false;
+      persistCompletion(storage, false);
+    }
+  });
 
   return {
     get visible() {

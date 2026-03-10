@@ -13,6 +13,7 @@ export interface ScreensStateOptions {
 export interface ScreensState {
   screens: ScreenSummary[];
   viewTemplates: ViewTemplateOption[];
+  readonly hasLoadedScreens: boolean;
   updatingScreenTemplateId: string | null;
   renamingScreenId: string | null;
   loadScreens: (options?: { surfaceErrors?: boolean }) => Promise<boolean>;
@@ -27,6 +28,7 @@ export const createScreensState = (options: ScreensStateOptions = {}): ScreensSt
 
   let screens = $state<ScreenSummary[]>([]);
   let viewTemplates = $state<ViewTemplateOption[]>(defaultViewTemplates);
+  let hasLoadedScreens = $state(false);
   let updatingScreenTemplateId = $state<string | null>(null);
   let renamingScreenId = $state<string | null>(null);
 
@@ -76,6 +78,7 @@ export const createScreensState = (options: ScreensStateOptions = {}): ScreensSt
         : [];
 
       screens = sortScreens(parsedScreens);
+      hasLoadedScreens = true;
       return true;
     } catch (error) {
       if (surfaceErrors) {
@@ -194,6 +197,9 @@ export const createScreensState = (options: ScreensStateOptions = {}): ScreensSt
     },
     get viewTemplates() {
       return viewTemplates;
+    },
+    get hasLoadedScreens() {
+      return hasLoadedScreens;
     },
     get updatingScreenTemplateId() {
       return updatingScreenTemplateId;

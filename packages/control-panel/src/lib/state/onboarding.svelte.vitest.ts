@@ -1,7 +1,8 @@
-import { describe, expect, test, vi } from "vitest";
-import { createOnboardingState } from "./onboarding.svelte";
+import { render, screen, fireEvent } from "@testing-library/svelte";
+import { beforeEach, describe, expect, test } from "vitest";
+import { onboardingCompletionStorageKey } from "./onboarding.svelte";
+import OnboardingStateHarness from "./OnboardingStateHarness.svelte";
 import type { ScreenSummary, ServiceSummary } from "$lib/types";
-import { flushSync } from "svelte";
 
 const makeScreen = (overrides: Partial<ScreenSummary> = {}): ScreenSummary => ({
   screenId: "s1",
@@ -20,107 +21,147 @@ const makeService = (overrides: Partial<ServiceSummary> = {}): ServiceSummary =>
   ...overrides
 });
 
-const createDefaultOptions = () => {
-  let currentService: ServiceSummary | null = null;
-  let screens: ScreenSummary[] = [];
-  let isLive = false;
-
-  return {
-    refs: { get currentService() { return currentService; }, set currentService(v) { currentService = v; }, get screens() { return screens; }, set screens(v) { screens = v; }, get isLive() { return isLive; }, set isLive(v) { isLive = v; } },
-    options: {
-      getCurrentService: () => currentService,
-      getScreens: () => screens,
-      getIsLive: () => isLive,
-      onCreateService: vi.fn().mockResolvedValue(null),
-      onGoLive: vi.fn()
+const renderHarness = (
+  overrides: Partial<{
+    currentService: ServiceSummary | null;
+    currentLiveServiceId: string | null;
+    screens: ScreenSummary[];
+    isLive: boolean;
+    hasHydratedState: boolean;
+  }> = {}
+) => {
+  return render(OnboardingStateHarness, {
+    props: {
+      currentService: null,
+      currentLiveServiceId: null,
+      screens: [],
+      isLive: false,
+      hasHydratedState: true,
+      ...overrides
     }
-  };
+  });
 };
 
-describe("createOnboardingState", () => {
-  test("is visible when no service, no screens, and not live", () => {
-    const { options } = createDefaultOptions();
-    const state = createOnboardingState(options);
+const getStep = (id: "create-service" | "connect-display" | "go-live") => screen.getByTestId(`step-${id}`);
 
-    expect(state.visible).toBe(true);
-    expect(state.dismissed).toBe(false);
+describe("createOnboardingState", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  test("is visible when no service, no screens, and not live", () => {
+    renderHarness();
+
+    expect(screen.getByTestId("visible")).toHaveTextContent("true");
+    expect(screen.getByTestId("dismissed")).toHaveTextContent("false");
   });
 
   test("has three steps in correct order", () => {
-    const { options } = createDefaultOptions();
-    const state = createOnboardingState(options);
+    renderHarness();
 
-    expect(state.steps).toHaveLength(3);
-    expect(state.steps[0]?.id).toBe("create-service");
-    expect(state.steps[1]?.id).toBe("connect-display");
-    expect(state.steps[2]?.id).toBe("go-live");
+    expect(getStep("create-service")).toBeInTheDocument();
+    expect(getStep("connect-display")).toBeInTheDocument();
+    expect(getStep("go-live")).toBeInTheDocument();
   });
 
   test("all steps start as not completed in fresh state", () => {
-    const { options } = createDefaultOptions();
-    const state = createOnboardingState(options);
+    renderHarness();
 
-    expect(state.steps[0]?.completed).toBe(false);
-    expect(state.steps[1]?.completed).toBe(false);
-    expect(state.steps[2]?.completed).toBe(false);
+    expect(getStep("create-service")).toHaveAttribute("data-completed", "false");
+    expect(getStep("connect-display")).toHaveAttribute("data-completed", "false");
+    expect(getStep("go-live")).toHaveAttribute("data-completed", "false");
   });
 
   test("go-live step is disabled when no service or no screens", () => {
-    const { options } = createDefaultOptions();
-    const state = createOnboardingState(options);
+    renderHarness();
 
-    expect(state.steps[2]?.disabled).toBe(true);
+    expect(getStep("go-live")).toHaveAttribute("data-disabled", "true");
   });
 
   test("create-service step is never disabled", () => {
-    const { options } = createDefaultOptions();
-    const state = createOnboardingState(options);
+    renderHarness();
 
-    expect(state.steps[0]?.disabled).toBe(false);
+    expect(getStep("create-service")).toHaveAttribute("data-disabled", "false");
   });
 
   test("connect-display step is never disabled", () => {
-    const { options } = createDefaultOptions();
-    const state = createOnboardingState(options);
+    renderHarness();
 
-    expect(state.steps[1]?.disabled).toBe(false);
+    expect(getStep("connect-display")).toHaveAttribute("data-disabled", "false");
   });
 
-  test("dismiss hides the checklist", () => {
-    const { options } = createDefaultOptions();
-    const state = createOnboardingState(options);
+  test("dismiss hides the checklist", async () => {
+    renderHarness();
 
-    expect(state.visible).toBe(true);
+    expect(screen.getByTestId("visible")).toHaveTextContent("true");
+    await fireEvent.click(screen.getByTestId("dismiss"));
 
-    flushSync(() => {
-      state.dismiss();
-    });
-
-    expect(state.dismissed).toBe(true);
-    expect(state.visible).toBe(false);
+    expect(screen.getByTestId("dismissed")).toHaveTextContent("true");
+    expect(screen.getByTestId("visible")).toHaveTextContent("false");
   });
 
   test("create-service step label and description are set", () => {
-    const { options } = createDefaultOptions();
-    const state = createOnboardingState(options);
+    renderHarness();
 
-    expect(state.steps[0]?.label).toBe("Create a Service");
-    expect(state.steps[0]?.description).toContain("service");
+    expect(getStep("create-service")).toHaveTextContent("Create a Service");
+    expect(getStep("create-service")).toHaveTextContent("service");
   });
 
   test("connect-display step label and description are set", () => {
-    const { options } = createDefaultOptions();
-    const state = createOnboardingState(options);
+    renderHarness();
 
-    expect(state.steps[1]?.label).toBe("Connect a Display");
-    expect(state.steps[1]?.description).toContain("display");
+    expect(getStep("connect-display")).toHaveTextContent("Connect a Display");
+    expect(getStep("connect-display")).toHaveTextContent("display");
   });
 
   test("go-live step label and description are set", () => {
-    const { options } = createDefaultOptions();
-    const state = createOnboardingState(options);
+    renderHarness();
 
-    expect(state.steps[2]?.label).toBe("Go Live");
-    expect(state.steps[2]?.description).toContain("display");
+    expect(getStep("go-live")).toHaveTextContent("Go Live");
+    expect(getStep("go-live")).toHaveTextContent("display");
+  });
+
+  test("treats a hydrated live service id as completed service setup", () => {
+    renderHarness({
+      currentLiveServiceId: "service-1",
+      isLive: true
+    });
+
+    expect(getStep("create-service")).toHaveAttribute("data-completed", "true");
+  });
+
+  test("keeps the checklist hidden during reload while persisted completion is being restored", () => {
+    window.localStorage.setItem(onboardingCompletionStorageKey, "true");
+
+    renderHarness({
+      hasHydratedState: false
+    });
+
+    expect(screen.getByTestId("visible")).toHaveTextContent("false");
+  });
+
+  test("preserves hidden state after reload when the completed flow is still satisfied", () => {
+    window.localStorage.setItem(onboardingCompletionStorageKey, "true");
+
+    renderHarness({
+      currentLiveServiceId: "service-1",
+      screens: [makeScreen()],
+      isLive: true,
+      hasHydratedState: true
+    });
+
+    expect(screen.getByTestId("visible")).toHaveTextContent("false");
+    expect(window.localStorage.getItem(onboardingCompletionStorageKey)).toBe("true");
+  });
+
+  test("shows the checklist again after reload when the completed flow is no longer satisfied", () => {
+    window.localStorage.setItem(onboardingCompletionStorageKey, "true");
+
+    renderHarness({
+      hasHydratedState: true
+    });
+
+    expect(screen.getByTestId("visible")).toHaveTextContent("true");
+    expect(window.localStorage.getItem(onboardingCompletionStorageKey)).toBe("false");
   });
 });

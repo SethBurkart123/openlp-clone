@@ -160,8 +160,11 @@ export const createPageOrchestrator = (): PageOrchestrator => {
 
   const onboardingState = createOnboardingState({
     getCurrentService: () => serviceState.currentService,
+    getLiveState: () => websocketState.liveState,
+    getCurrentLiveServiceId: () => websocketState.currentServiceId,
     getScreens: () => screensState.screens,
-    getIsLive: () => websocketState.liveState.state === "live",
+    getIsLive: () => websocketState.isLive,
+    getHasHydratedState: () => screensState.hasLoadedScreens && websocketState.hasReceivedLiveState,
     onCreateService: () => serviceState.createService(),
     onGoLive: () => handleGoLive()
   });

@@ -1,6 +1,7 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { SyncMessage } from "@worship-presenter/core";
+import { onboardingCompletionStorageKey } from "$lib/state/onboarding.svelte";
 import Page from "../routes/+page.svelte";
 
 class MockWebSocket {
@@ -102,6 +103,7 @@ describe("control-panel shell page", () => {
 
   beforeEach(() => {
     MockWebSocket.instances = [];
+    window.localStorage.clear();
 
     customSlideSets = [];
     themesList = [{ id: "1", name: "Default Theme" }];
@@ -906,6 +908,139 @@ describe("control-panel shell page", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Output is currently blanked/i)).toBeInTheDocument();
+    });
+  });
+
+  test("keeps the onboarding checklist hidden after reload when screens and live state restore a completed setup", async () => {
+    screensPayload = {
+      screens: [
+        {
+          screenId: "display-main",
+          screenName: "Main Projector",
+          assignedTemplate: "main-projector",
+          connectionStatus: "online",
+          clientId: "display-main"
+        }
+      ]
+    };
+    window.localStorage.setItem(onboardingCompletionStorageKey, "true");
+
+    render(Page);
+
+    const socket = await waitFor(() => {
+      const instance = MockWebSocket.instances[0];
+      expect(instance).toBeDefined();
+      return instance;
+    });
+
+    socket.emitMessage({
+      type: "live:state",
+      payload: {
+        state: "live",
+        blanked: false,
+        isLive: true,
+        currentServiceId: "1",
+        currentItemId: "10",
+        currentItemIndex: 0,
+        currentSlideIndex: 0,
+        slide: {
+          id: "10:0",
+          text: "Restored live slide"
+        }
+      }
+    } satisfies SyncMessage<"live:state">);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("region", { name: "Getting started checklist" })).not.toBeInTheDocument();
+    });
+  });
+
+  test("persists onboarding completion once the service, display, and live-state steps are all satisfied", async () => {
+    screensPayload = {
+      screens: [
+        {
+          screenId: "display-main",
+          screenName: "Main Projector",
+          assignedTemplate: "main-projector",
+          connectionStatus: "online",
+          clientId: "display-main"
+        }
+      ]
+    };
+
+    render(Page);
+
+    const socket = await waitFor(() => {
+      const instance = MockWebSocket.instances[0];
+      expect(instance).toBeDefined();
+      return instance;
+    });
+
+    socket.emitMessage({
+      type: "live:state",
+      payload: {
+        state: "live",
+        blanked: false,
+        isLive: true,
+        currentServiceId: "1",
+        currentItemId: "10",
+        currentItemIndex: 0,
+        currentSlideIndex: 0,
+        slide: {
+          id: "10:0",
+          text: "Completed live slide"
+        }
+      }
+    } satisfies SyncMessage<"live:state">);
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem(onboardingCompletionStorageKey)).toBe("true");
+      expect(screen.queryByRole("region", { name: "Getting started checklist" })).not.toBeInTheDocument();
+    });
+  });
+
+  test("shows the onboarding checklist again when persisted completion reloads into an incomplete screen setup", async () => {
+    screensPayload = {
+      screens: [
+        {
+          screenId: "display-main",
+          screenName: "Main Projector",
+          assignedTemplate: "main-projector",
+          connectionStatus: "offline",
+          clientId: "display-main"
+        }
+      ]
+    };
+    window.localStorage.setItem(onboardingCompletionStorageKey, "true");
+
+    render(Page);
+
+    const socket = await waitFor(() => {
+      const instance = MockWebSocket.instances[0];
+      expect(instance).toBeDefined();
+      return instance;
+    });
+
+    socket.emitMessage({
+      type: "live:state",
+      payload: {
+        state: "live",
+        blanked: false,
+        isLive: true,
+        currentServiceId: "1",
+        currentItemId: "10",
+        currentItemIndex: 0,
+        currentSlideIndex: 0,
+        slide: {
+          id: "10:0",
+          text: "Live but no connected screen"
+        }
+      }
+    } satisfies SyncMessage<"live:state">);
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem(onboardingCompletionStorageKey)).toBe("false");
+      expect(screen.getByRole("region", { name: "Getting started checklist" })).toBeInTheDocument();
     });
   });
 

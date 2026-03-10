@@ -34,6 +34,9 @@ export interface ControlWebsocketStateOptions {
 export interface ControlWebsocketState {
   connectionStatus: ControlConnectionStatus;
   liveState: ControlLiveState;
+  readonly currentServiceId: string | null;
+  readonly hasReceivedLiveState: boolean;
+  readonly isLive: boolean;
   readonly isConnected: boolean;
   start: () => void;
   stop: () => void;
@@ -88,6 +91,9 @@ export const createControlWebsocketState = (
 
   let connectionStatus = $state<ControlConnectionStatus>("connecting");
   let liveState = $state<ControlLiveState>(initialLiveState);
+  let currentServiceId = $state<string | null>(initialLiveState.currentServiceId ?? null);
+  let hasReceivedLiveState = $state(false);
+  let isLive = $state(initialLiveState.state === "live");
 
   let websocket: WebSocket | null = null;
   let reconnectTimer: TimeoutHandle | null = null;
@@ -127,6 +133,9 @@ export const createControlWebsocketState = (
 
         if (nextState) {
           liveState = nextState;
+          currentServiceId = nextState.currentServiceId ?? null;
+          hasReceivedLiveState = true;
+          isLive = nextState.state === "live";
         }
 
         return;
@@ -243,6 +252,17 @@ export const createControlWebsocketState = (
     },
     set liveState(value: ControlLiveState) {
       liveState = value;
+      currentServiceId = value.currentServiceId ?? null;
+      isLive = value.state === "live";
+    },
+    get currentServiceId() {
+      return currentServiceId;
+    },
+    get hasReceivedLiveState() {
+      return hasReceivedLiveState;
+    },
+    get isLive() {
+      return isLive;
     },
     get isConnected() {
       return connectionStatus === "connected";
