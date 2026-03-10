@@ -14,274 +14,92 @@
     AddToServiceInput,
     ControlConnectionStatus,
     ControlLiveState,
+    CustomSlideSetPayload,
+    CustomSlideSetSummary,
+    EditableSongSection,
+    EditorSlide,
+    ImageApiRecord,
+    ImageGroupApiRecord,
     ImageGroupSummary,
     LibraryItemSummary,
+    LoadCustomSlidesLibraryOptions,
+    LoadCustomSlidesLibraryResult,
+    LoadImagesLibraryOptions,
+    LoadImagesLibraryResult,
+    LoadMediaLibraryOptions,
+    LoadMediaLibraryResult,
+    LoadSongsLibraryOptions,
+    LoadSongsLibraryResult,
+    MediaApiRecord,
+    PendingConfirmationAction,
+    PendingConfirmationCopy,
+    PersistedServicePreview,
     PluginSummary,
+    SavedServiceSummary,
     ScreenSummary,
     ServiceItemSummary,
+    ServiceItemsSnapshot,
     ServiceSummary,
     ServiceWithItems,
+    SongApiRecord,
+    SongApiSummary,
+    SongSectionType,
     ThemeDetail,
     ThemeSummary,
     ViewTemplateOption
   } from "$lib/types";
-
-  const pluginEndpoint = "/api/plugins";
-  const customSlidesEndpoint = "/api/plugins/custom-slides";
-  const songsEndpoint = "/api/plugins/songs";
-  const imagesEndpoint = "/api/plugins/images";
-  const mediaEndpoint = "/api/plugins/media";
-  const themesEndpoint = "/api/themes";
-  const servicesEndpoint = "/api/services";
-  const generateUUID = (): string => {
-    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-      return crypto.randomUUID();
-    }
-
-    const bytes = new Uint8Array(16);
-
-    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
-      crypto.getRandomValues(bytes);
-    } else {
-      for (let i = 0; i < 16; i++) {
-        bytes[i] = (Math.random() * 256) >>> 0;
-      }
-    }
-
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  };
-
-  const liveEndpoint = "/api/live";
-  const screensEndpoint = "/api/screens";
-  const viewTemplatesEndpoint = "/api/view-templates";
-  const transitionSettingsEndpoint = "/api/settings/transition";
-  const reconnectDelayMs = 1_500;
-  const customSlidesPluginId = "custom-slides";
-  const songsPluginId = "songs";
-  const imagesPluginId = "images";
-  const mediaPluginId = "media";
-  const defaultViewTemplates: ViewTemplateOption[] = [
-    {
-      id: "main-projector",
-      label: "Main Projector",
-      description: "Theme background, text, and plugin media",
-      previewHtml:
-        '<div style="width:100%;height:100%;display:grid;place-items:center;background:linear-gradient(145deg,#1e293b,#0f172a);color:#fff;border-radius:0.5rem;"><strong style="font-size:0.85rem">Main</strong></div>'
-    },
-    {
-      id: "stage-monitor",
-      label: "Stage Monitor",
-      description: "Current text with next preview and section label",
-      previewHtml:
-        '<div style="width:100%;height:100%;display:grid;grid-template-rows:auto 1fr auto;padding:.35rem;background:#020617;color:#dbeafe;border-radius:0.5rem;"><small style="opacity:.78">Verse 1</small><div style="display:grid;place-items:center;font-size:.55rem;text-align:center">Current</div><small style="opacity:.7">Next…</small></div>'
-    },
-    {
-      id: "lyrics-only",
-      label: "Lyrics Only",
-      description: "Plain dark background with text only",
-      previewHtml:
-        '<div style="width:100%;height:100%;display:grid;place-items:center;background:#000;color:#fff;border-radius:0.5rem;"><strong style="font-size:0.85rem">Lyrics</strong></div>'
-    }
-  ];
-  const songSectionTypeOrder: SongSectionType[] = ["verse", "chorus", "bridge", "pre-chorus", "tag", "intro", "outro"];
-
-  const initialLiveState: ControlLiveState = {
-    state: "idle",
-    slide: null,
-    blanked: false,
-    transitionType: TransitionType.Fade,
-    transitionDurationMs: 300,
-    mediaPlaybackState: {
-      mediaId: null,
-      playbackState: "stopped",
-      updatedAt: new Date(0).toISOString()
-    }
-  };
-
-  const fallbackPlugin: PluginSummary = {
-    id: "custom-slides",
-    name: "custom-slides",
-    version: "0.1.0",
-    label: "Custom Slides",
-    description: "Create text slides"
-  };
-
-  const fallbackSongsPlugin: PluginSummary = {
-    id: songsPluginId,
-    name: songsPluginId,
-    version: "0.1.0",
-    label: "Songs",
-    description: "Verse-structured song library"
-  };
-
-  const fallbackImagesPlugin: PluginSummary = {
-    id: imagesPluginId,
-    name: imagesPluginId,
-    version: "0.1.0",
-    label: "Images",
-    description: "Upload images and organize them into groups"
-  };
-
-  const fallbackMediaPlugin: PluginSummary = {
-    id: mediaPluginId,
-    name: mediaPluginId,
-    version: "0.1.0",
-    label: "Media",
-    description: "Upload video and audio files"
-  };
-
-  const defaultLibraryTitlesByPlugin: Record<string, string[]> = {
-    "custom-slides": ["Welcome", "Announcements", "Benediction"],
-    songs: ["Amazing Grace", "How Great Is Our God", "Doxology"],
-    media: ["Intro Video", "Countdown", "Closing Audio"]
-  };
-
-  type PendingConfirmationAction =
-    | {
-        type: "remove-service-item";
-        itemId: string;
-        title: string;
-      }
-    | {
-        type: "delete-custom-slides";
-        item: LibraryItemSummary;
-      }
-    | {
-        type: "delete-song";
-        item: LibraryItemSummary;
-      }
-    | {
-        type: "delete-image";
-        item: LibraryItemSummary;
-      }
-    | {
-        type: "delete-media";
-        item: LibraryItemSummary;
-      }
-    | {
-        type: "delete-theme";
-        themeId: string;
-        title: string;
-      };
-
-  interface EditableSongSection {
-    id: string;
-    type: SongSectionType;
-    label: string;
-    lyrics: string;
-  }
-
-  interface ImageApiRecord {
-    id: string;
-    filename: string;
-    path: string;
-    groupId: string | null;
-    groupName: string | null;
-    createdAt: string;
-  }
-
-  interface ImageGroupApiRecord {
-    id: string;
-    name: string;
-    createdAt: string;
-  }
-
-  interface SongApiSection {
-    id?: string;
-    type: SongSectionType;
-    label: string;
-    lyrics: string;
-    order: number;
-  }
-
-  interface SongApiSummary {
-    id: string;
-    title: string;
-    author: string | null;
-    key: string | null;
-    copyright: string | null;
-    createdAt: string;
-    updatedAt: string;
-    sectionCount: number;
-  }
-
-  interface SongApiRecord extends SongApiSummary {
-    sections: SongApiSection[];
-  }
-
-  interface MediaApiRecord {
-    id: string;
-    filename: string;
-    path: string;
-    mimeType: string;
-    mediaType: "video" | "audio";
-    duration: number | null;
-    createdAt: string;
-  }
-
-  type SongSectionType = "verse" | "chorus" | "bridge" | "pre-chorus" | "tag" | "intro" | "outro";
-
-  interface ServiceItemsSnapshot {
-    items: ServiceItemSummary[];
-    selectedItemId: string | null;
-  }
-
-  interface SavedServiceSummary {
-    fileName: string;
-    serviceName: string;
-    savedAt: string;
-    itemCount: number;
-  }
-
-  interface PersistedPreviewItem {
-    order: number;
-    pluginType: string;
-    contentId: string;
-    themeId: string | null;
-    title: string;
-    metadata: unknown;
-    warnings: string[];
-    hasWarning: boolean;
-  }
-
-  interface PersistedServicePreview {
-    fileName: string;
-    serviceName: string;
-    savedAt: string;
-    itemCount: number;
-    warningCount: number;
-    items: PersistedPreviewItem[];
-  }
-
-  interface PendingConfirmationCopy {
-    title: string;
-    message: string;
-    confirmLabel: string;
-  }
-
-  const normalizeMediaId = (value: string | null | undefined): string | null => {
-    if (typeof value !== "string") {
-      return null;
-    }
-
-    const trimmed = value.trim();
-
-    if (/^[1-9]\d*$/.test(trimmed)) {
-      return trimmed;
-    }
-
-    const prefixed = trimmed.match(/^media:(\d+)$/);
-
-    if (prefixed?.[1]) {
-      return prefixed[1];
-    }
-
-    return null;
-  };
+  import {
+    customSlidesEndpoint,
+    customSlidesPluginId,
+    defaultViewTemplates,
+    fallbackImagesPlugin,
+    fallbackMediaPlugin,
+    fallbackPlugin,
+    fallbackSongsPlugin,
+    imagesEndpoint,
+    imagesPluginId,
+    liveEndpoint,
+    mediaEndpoint,
+    mediaPluginId,
+    pluginEndpoint,
+    reconnectDelayMs,
+    screensEndpoint,
+    servicesEndpoint,
+    songSectionTypeOrder,
+    songsEndpoint,
+    songsPluginId,
+    themesEndpoint,
+    transitionSettingsEndpoint,
+    viewTemplatesEndpoint
+  } from "$lib/utils/constants";
+  import { parseErrorMessage, readJsonSafely } from "$lib/utils/http";
+  import { generateUUID } from "$lib/utils/ids";
+  import {
+    buildLibraryItemsForPlugin,
+    createEditorSlide,
+    createSongEditorSection,
+    defaultLabelForSongSection,
+    mapCustomSlidesLibraryItems,
+    toImageGroupLibraryItem,
+    toImageGroupSummary,
+    toImageLibraryItem,
+    toMediaLibraryItem,
+    toSongLibraryItem
+  } from "$lib/utils/library";
+  import { initialLiveState, parseIncomingState } from "$lib/utils/live-state";
+  import { isTempLibraryId, normalizeMediaId } from "$lib/utils/media";
+  import { parseScreenSummary, parseViewTemplateOption, sortScreens } from "$lib/utils/screens";
+  import {
+    formatSavedAt,
+    mapServiceItem,
+    parsePersistedServicePreview,
+    parseSavedServiceSummary,
+    parseServiceItemRecord,
+    parseServiceSummary,
+    parseServiceSummaryFromHeaders
+  } from "$lib/utils/service";
+  import { isObjectRecord } from "$lib/utils/guards";
+  import { parseThemeDetail, parseThemeSummary } from "$lib/utils/theme";
 
   let plugins = $state<PluginSummary[]>([]);
   let selectedPluginId = $state<string | null>(null);
@@ -302,7 +120,7 @@
   let customSlidesEditorMode = $state<"create" | "edit">("create");
   let customSlidesEditingSetId = $state<string | null>(null);
   let customSlidesEditorTitle = $state("");
-  let customSlidesEditorSlides = $state<Array<{ id: string; text: string }>>([]);
+  let customSlidesEditorSlides = $state<EditorSlide[]>([]);
   let customSlidesSaving = $state(false);
   let deletingCustomSlidesId = $state<string | null>(null);
 
@@ -359,65 +177,6 @@
   let reconnectTimer = $state<ReturnType<typeof setTimeout> | null>(null);
   let transitionUpdating = $state(false);
   let mediaPlaybackUpdating = $state(false);
-
-  const parseScreenSummary = (value: unknown): ScreenSummary | null => {
-    if (typeof value !== "object" || value === null) {
-      return null;
-    }
-
-    const candidate = value as Record<string, unknown>;
-    const screenId = typeof candidate.screenId === "string" ? candidate.screenId.trim() : "";
-    const screenName = typeof candidate.screenName === "string" ? candidate.screenName.trim() : "";
-    const assignedTemplate = typeof candidate.assignedTemplate === "string" ? candidate.assignedTemplate.trim() : "";
-    const connectionStatus = candidate.connectionStatus;
-
-    if (
-      screenId.length === 0 ||
-      screenName.length === 0 ||
-      assignedTemplate.length === 0 ||
-      (connectionStatus !== "online" && connectionStatus !== "offline")
-    ) {
-      return null;
-    }
-
-    const clientId = typeof candidate.clientId === "string" ? candidate.clientId : candidate.clientId === null ? null : null;
-
-    return {
-      screenId,
-      screenName,
-      assignedTemplate,
-      connectionStatus,
-      clientId
-    };
-  };
-
-  const parseViewTemplateOption = (value: unknown): ViewTemplateOption | null => {
-    if (typeof value !== "object" || value === null) {
-      return null;
-    }
-
-    const candidate = value as Record<string, unknown>;
-    const id = typeof candidate.id === "string" ? candidate.id.trim() : "";
-    const name = typeof candidate.name === "string" ? candidate.name.trim() : "";
-
-    if (id.length === 0 || name.length === 0) {
-      return null;
-    }
-
-    const description = typeof candidate.description === "string" ? candidate.description.trim() : "";
-    const previewHtml = typeof candidate.previewHtml === "string" ? candidate.previewHtml.trim() : "";
-
-    return {
-      id,
-      label: name,
-      ...(description.length > 0 ? { description } : {}),
-      ...(previewHtml.length > 0 ? { previewHtml } : {})
-    };
-  };
-
-  const sortScreens = (items: ScreenSummary[]): ScreenSummary[] => {
-    return [...items].sort((left, right) => left.screenName.localeCompare(right.screenName, undefined, { sensitivity: "base" }));
-  };
 
   const getOrCreateControlClientId = (): string => {
     const storageKey = "worship-presenter.control-client-id";
@@ -515,140 +274,6 @@
     })
   );
 
-  const resolveServiceItemTitle = (item: ServiceItemSummary): string => {
-    if (item.pluginType === customSlidesPluginId) {
-      const directKey = `${customSlidesPluginId}:${item.contentId}`;
-
-      if (contentTitleById[directKey]) {
-        return contentTitleById[directKey]!;
-      }
-
-      const fallbackKey = `${customSlidesPluginId}:custom-slides:${item.contentId}`;
-
-      if (contentTitleById[fallbackKey]) {
-        return contentTitleById[fallbackKey]!;
-      }
-    }
-
-    if (item.pluginType === songsPluginId) {
-      const directKey = `${songsPluginId}:${item.contentId}`;
-
-      if (contentTitleById[directKey]) {
-        return contentTitleById[directKey]!;
-      }
-
-      const fallbackKey = `${songsPluginId}:songs:${item.contentId}`;
-
-      if (contentTitleById[fallbackKey]) {
-        return contentTitleById[fallbackKey]!;
-      }
-    }
-
-    if (item.pluginType === imagesPluginId) {
-      const directKey = `${imagesPluginId}:${item.contentId}`;
-
-      if (contentTitleById[directKey]) {
-        return contentTitleById[directKey]!;
-      }
-
-      const fallbackKey = `${imagesPluginId}:images:${item.contentId}`;
-
-      if (contentTitleById[fallbackKey]) {
-        return contentTitleById[fallbackKey]!;
-      }
-    }
-
-    if (item.pluginType === mediaPluginId) {
-      const directKey = `${mediaPluginId}:${item.contentId}`;
-
-      if (contentTitleById[directKey]) {
-        return contentTitleById[directKey]!;
-      }
-
-      const fallbackKey = `${mediaPluginId}:media:${item.contentId}`;
-
-      if (contentTitleById[fallbackKey]) {
-        return contentTitleById[fallbackKey]!;
-      }
-    }
-
-    return contentTitleById[item.contentId] ?? item.contentId;
-  };
-
-  const mapServiceItem = (item: ServiceItemSummary): ServiceItemSummary => {
-    return {
-      ...item,
-      title: resolveServiceItemTitle(item)
-    };
-  };
-
-  const createEditorSlide = (text = ""): { id: string; text: string } => {
-    return {
-      id: generateUUID(),
-      text
-    };
-  };
-
-  const formatSectionTypeLabel = (sectionType: SongSectionType): string => {
-    return sectionType
-      .split("-")
-      .map((segment: string) => segment[0]?.toUpperCase() + segment.slice(1))
-      .join(" ");
-  };
-
-  const createSongEditorSection = (
-    sectionType: SongSectionType = "verse",
-    overrides: Partial<EditableSongSection> = {}
-  ): EditableSongSection => {
-    return {
-      id: overrides.id ?? generateUUID(),
-      type: sectionType,
-      label: overrides.label ?? `${formatSectionTypeLabel(sectionType)} ${songsEditorSections.length + 1}`,
-      lyrics: overrides.lyrics ?? ""
-    };
-  };
-
-  const toImageGroupSummary = (
-    group: ImageGroupApiRecord,
-    imageCountByGroupId: Map<string, number>
-  ): ImageGroupSummary => {
-    return {
-      id: group.id,
-      name: group.name,
-      createdAt: group.createdAt,
-      imageCount: imageCountByGroupId.get(group.id) ?? 0
-    };
-  };
-
-  const toImageGroupLibraryItem = (group: ImageGroupSummary): LibraryItemSummary => {
-    return {
-      id: `group:${group.id}`,
-      title: group.name,
-      pluginType: imagesPluginId,
-      slideCount: group.imageCount,
-      createdAt: group.createdAt,
-      updatedAt: group.createdAt,
-      kind: "group",
-      groupId: group.id,
-      groupName: group.name
-    };
-  };
-
-  const toImageLibraryItem = (image: ImageApiRecord): LibraryItemSummary => {
-    return {
-      id: image.id,
-      title: image.filename,
-      pluginType: imagesPluginId,
-      slideCount: 1,
-      createdAt: image.createdAt,
-      updatedAt: image.createdAt,
-      thumbnailUrl: image.path,
-      groupId: image.groupId,
-      groupName: image.groupName,
-      kind: "image"
-    };
-  };
-
   const applyImagesLibraryItems = (items: LibraryItemSummary[], groups: ImageGroupSummary[]) => {
     libraryItemsByPlugin = {
       ...libraryItemsByPlugin,
@@ -710,83 +335,6 @@
     const next = existing.filter((item) => item.id !== songId);
     applySongsLibraryItems(next);
     return existing;
-  };
-
-  const toSongLibraryItem = (song: SongApiSummary): LibraryItemSummary => {
-    return {
-      id: song.id,
-      title: song.title,
-      pluginType: songsPluginId,
-      slideCount: song.sectionCount,
-      createdAt: song.createdAt,
-      updatedAt: song.updatedAt
-    };
-  };
-
-  const mapCustomSlidesLibraryItems = (
-    slideSets: Array<{ id: string; title: string; slideCount: number; createdAt: string; updatedAt: string }>
-  ): LibraryItemSummary[] => {
-    return slideSets.map((slideSet) => ({
-      id: slideSet.id,
-      title: slideSet.title,
-      pluginType: customSlidesPluginId,
-      slideCount: slideSet.slideCount,
-      createdAt: slideSet.createdAt,
-      updatedAt: slideSet.updatedAt
-    }));
-  };
-
-  interface LoadCustomSlidesLibraryOptions {
-    surfaceErrors?: boolean;
-    preserveExisting?: boolean;
-    failureMessagePrefix?: string;
-  }
-
-  interface LoadCustomSlidesLibraryResult {
-    ok: boolean;
-    items: LibraryItemSummary[];
-  }
-
-  interface LoadSongsLibraryOptions {
-    query?: string;
-    surfaceErrors?: boolean;
-    preserveExisting?: boolean;
-    failureMessagePrefix?: string;
-  }
-
-  interface LoadSongsLibraryResult {
-    ok: boolean;
-    items: LibraryItemSummary[];
-  }
-
-  interface LoadMediaLibraryOptions {
-    surfaceErrors?: boolean;
-    preserveExisting?: boolean;
-    failureMessagePrefix?: string;
-  }
-
-  interface LoadMediaLibraryResult {
-    ok: boolean;
-    items: LibraryItemSummary[];
-  }
-
-  const toMediaLibraryItem = (media: MediaApiRecord): LibraryItemSummary => {
-    const mediaLabel = media.mediaType === "video" ? "Video" : "Audio";
-
-    return {
-      id: media.id,
-      title: media.filename,
-      pluginType: mediaPluginId,
-      slideCount: 1,
-      createdAt: media.createdAt,
-      updatedAt: media.createdAt,
-      kind: media.mediaType,
-      mimeType: media.mimeType,
-      mediaType: media.mediaType,
-      mediaTypeLabel: mediaLabel,
-      durationSeconds: media.duration,
-      thumbnailUrl: media.mediaType === "video" ? media.path : undefined
-    };
   };
 
   const applyMediaLibraryItems = (items: LibraryItemSummary[]) => {
@@ -858,20 +406,6 @@
       };
     }
   };
-
-  interface LoadImagesLibraryOptions {
-    surfaceErrors?: boolean;
-    preserveExisting?: boolean;
-    failureMessagePrefix?: string;
-  }
-
-  interface LoadImagesLibraryResult {
-    ok: boolean;
-    items: LibraryItemSummary[];
-    groups: ImageGroupSummary[];
-  }
-
-  const isTempLibraryId = (value: string): boolean => value.startsWith("temp-image:") || value.startsWith("temp-media:");
 
   const loadSongsLibrary = async (options: LoadSongsLibraryOptions = {}): Promise<LoadSongsLibraryResult> => {
     const { query = songsSearchQuery, surfaceErrors = false, preserveExisting = false, failureMessagePrefix } = options;
@@ -1009,19 +543,6 @@
     return existing;
   };
 
-  const buildLibraryItemsForPlugin = (plugin: PluginSummary): LibraryItemSummary[] => {
-    const predefinedTitles = defaultLibraryTitlesByPlugin[plugin.id] ?? [
-      `${plugin.label} Item 1`,
-      `${plugin.label} Item 2`
-    ];
-
-    return predefinedTitles.map((title, index) => ({
-      id: `${plugin.id}:${index + 1}`,
-      title,
-      pluginType: plugin.id
-    }));
-  };
-
   const refreshLibraryItems = (nextPlugins: PluginSummary[]) => {
     const nextItems: Record<string, LibraryItemSummary[]> = {};
 
@@ -1074,7 +595,7 @@
       }
 
       const payload = (await response.json()) as {
-        slideSets?: Array<{ id: string; title: string; slideCount: number; createdAt: string; updatedAt: string }>;
+        slideSets?: CustomSlideSetSummary[];
       };
 
       const mapped = mapCustomSlidesLibraryItems(payload.slideSets ?? []);
@@ -1100,121 +621,6 @@
     }
   };
 
-
-  const isObjectRecord = (value: unknown): value is Record<string, unknown> => {
-    return typeof value === "object" && value !== null;
-  };
-
-  const parseThemeSummary = (value: unknown): ThemeSummary | null => {
-    if (!isObjectRecord(value)) {
-      return null;
-    }
-
-    const id =
-      typeof value.id === "string"
-        ? value.id.trim()
-        : typeof value.id === "number" && Number.isInteger(value.id) && value.id > 0
-          ? String(value.id)
-          : "";
-    const name = typeof value.name === "string" ? value.name.trim() : "";
-
-    if (id.length === 0 || name.length === 0) {
-      return null;
-    }
-
-    return {
-      id,
-      name
-    };
-  };
-
-  const parseThemeDetail = (value: unknown): ThemeDetail | null => {
-    if (!isObjectRecord(value)) {
-      return null;
-    }
-
-    const summary = parseThemeSummary(value);
-
-    if (!summary) {
-      return null;
-    }
-
-    const backgroundType = value.backgroundType;
-
-    if (backgroundType !== "solid" && backgroundType !== "gradient" && backgroundType !== "image") {
-      return null;
-    }
-
-    const fontFamily = typeof value.fontFamily === "string" ? value.fontFamily.trim() : "";
-    const fontColor = typeof value.fontColor === "string" ? value.fontColor.trim() : "";
-    const textAlign = value.textAlign;
-    const fontSize = typeof value.fontSize === "number" && Number.isFinite(value.fontSize) ? value.fontSize : null;
-
-    if (
-      fontFamily.length === 0 ||
-      fontColor.length === 0 ||
-      fontSize === null ||
-      (textAlign !== "left" && textAlign !== "center" && textAlign !== "right")
-    ) {
-      return null;
-    }
-
-    const detail: ThemeDetail = {
-      ...summary,
-      backgroundType,
-      fontFamily,
-      fontSize,
-      fontColor,
-      textAlign,
-      isDefault: value.isDefault === true
-    };
-
-    if (backgroundType === "solid") {
-      if (typeof value.backgroundColor !== "string" || value.backgroundColor.trim().length === 0) {
-        return null;
-      }
-
-      detail.backgroundColor = value.backgroundColor;
-      return detail;
-    }
-
-    if (backgroundType === "gradient") {
-      if (!isObjectRecord(value.backgroundGradient)) {
-        return null;
-      }
-
-      const gradientType = value.backgroundGradient.type;
-      const colors = value.backgroundGradient.colors;
-      const angleRaw = value.backgroundGradient.angle;
-
-      if ((gradientType !== "linear" && gradientType !== "radial") || !Array.isArray(colors)) {
-        return null;
-      }
-
-      const normalizedColors = colors
-        .map((color) => (typeof color === "string" ? color.trim() : ""))
-        .filter((color) => color.length > 0);
-
-      if (normalizedColors.length < 2 || normalizedColors.length !== colors.length) {
-        return null;
-      }
-
-      detail.backgroundGradient = {
-        type: gradientType,
-        colors: normalizedColors,
-        angle: typeof angleRaw === "number" && Number.isFinite(angleRaw) ? angleRaw : undefined
-      };
-
-      return detail;
-    }
-
-    if (typeof value.backgroundImage !== "string" || value.backgroundImage.trim().length === 0) {
-      return null;
-    }
-
-    detail.backgroundImage = value.backgroundImage.trim();
-    return detail;
-  };
 
   const loadThemes = async (): Promise<boolean> => {
     themeManagerLoading = true;
@@ -1252,212 +658,6 @@
     } finally {
       themeManagerLoading = false;
     }
-  };
-
-  const readJsonSafely = async (inputResponse: Response): Promise<unknown | null> => {
-    const parseFrom = async (candidate: Response): Promise<unknown | null> => {
-      try {
-        return await candidate.json();
-      } catch {
-        try {
-          const raw = await candidate.text();
-
-          if (raw.trim().length === 0) {
-            return null;
-          }
-
-          return JSON.parse(raw);
-        } catch {
-          return null;
-        }
-      }
-    };
-
-    if (!inputResponse.bodyUsed) {
-      try {
-        const parsedFromClone = await parseFrom(inputResponse.clone());
-
-        if (parsedFromClone !== null) {
-          return parsedFromClone;
-        }
-      } catch {
-        // Fall through and try original response.
-      }
-    }
-
-    return parseFrom(inputResponse);
-  };
-
-  const parseServiceSummary = (value: unknown): ServiceSummary | null => {
-    if (!isObjectRecord(value)) {
-      return null;
-    }
-
-    const rawId = value.id;
-    const id =
-      typeof rawId === "string"
-        ? rawId.trim()
-        : typeof rawId === "number" && Number.isInteger(rawId) && rawId > 0
-          ? String(rawId)
-          : "";
-    const name = typeof value.name === "string" ? value.name.trim() : "";
-    const createdAtRaw = typeof value.createdAt === "string" ? value.createdAt.trim() : "";
-    const updatedAtRaw = typeof value.updatedAt === "string" ? value.updatedAt.trim() : "";
-
-    if (id.length === 0 || name.length === 0) {
-      return null;
-    }
-
-    const nowIso = new Date().toISOString();
-
-    return {
-      id,
-      name,
-      createdAt: createdAtRaw.length > 0 ? createdAtRaw : nowIso,
-      updatedAt: updatedAtRaw.length > 0 ? updatedAtRaw : nowIso
-    };
-  };
-
-  const parseServiceSummaryFromHeaders = (response: Response): ServiceSummary | null => {
-    const id = response.headers.get("x-service-id")?.trim() ?? "";
-    const name = response.headers.get("x-service-name")?.trim() ?? "";
-    const createdAt = response.headers.get("x-service-created-at")?.trim() ?? "";
-    const updatedAt = response.headers.get("x-service-updated-at")?.trim() ?? "";
-
-    if (id.length === 0 || name.length === 0 || createdAt.length === 0 || updatedAt.length === 0) {
-      return null;
-    }
-
-    return {
-      id,
-      name,
-      createdAt,
-      updatedAt
-    };
-  };
-
-  const parseSavedServiceSummary = (value: unknown): SavedServiceSummary | null => {
-    if (!isObjectRecord(value)) {
-      return null;
-    }
-
-    const fileName = typeof value.fileName === "string" ? value.fileName.trim() : "";
-    const serviceName = typeof value.serviceName === "string" ? value.serviceName.trim() : "";
-    const savedAt = typeof value.savedAt === "string" ? value.savedAt.trim() : "";
-    const itemCount = typeof value.itemCount === "number" && Number.isInteger(value.itemCount) && value.itemCount >= 0 ? value.itemCount : null;
-
-    if (fileName.length === 0 || serviceName.length === 0 || savedAt.length === 0 || itemCount === null) {
-      return null;
-    }
-
-    return {
-      fileName,
-      serviceName,
-      savedAt,
-      itemCount
-    };
-  };
-
-  const parsePersistedPreviewItem = (value: unknown): PersistedPreviewItem | null => {
-    if (!isObjectRecord(value)) {
-      return null;
-    }
-
-    const order = typeof value.order === "number" && Number.isInteger(value.order) && value.order >= 0 ? value.order : null;
-    const pluginType = typeof value.pluginType === "string" ? value.pluginType.trim() : "";
-    const contentId = typeof value.contentId === "string" ? value.contentId.trim() : "";
-    const themeId = typeof value.themeId === "string" ? value.themeId.trim() : value.themeId === null ? null : null;
-    const title = typeof value.title === "string" && value.title.trim().length > 0 ? value.title.trim() : `${pluginType} • ${contentId}`;
-    const warnings = Array.isArray(value.warnings)
-      ? value.warnings.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0).map((entry) => entry.trim())
-      : [];
-
-    if (order === null || pluginType.length === 0 || contentId.length === 0) {
-      return null;
-    }
-
-    return {
-      order,
-      pluginType,
-      contentId,
-      themeId,
-      title,
-      metadata: Object.hasOwn(value, "metadata") ? value.metadata : null,
-      warnings,
-      hasWarning: value.hasWarning === true || warnings.length > 0
-    };
-  };
-
-  const parsePersistedServicePreview = (value: unknown): PersistedServicePreview | null => {
-    if (!isObjectRecord(value)) {
-      return null;
-    }
-
-    const fileName = typeof value.fileName === "string" ? value.fileName.trim() : "";
-    const serviceName = typeof value.serviceName === "string" ? value.serviceName.trim() : "";
-    const savedAt = typeof value.savedAt === "string" ? value.savedAt.trim() : "";
-    const itemCount = typeof value.itemCount === "number" && Number.isInteger(value.itemCount) && value.itemCount >= 0 ? value.itemCount : null;
-    const warningCount =
-      typeof value.warningCount === "number" && Number.isInteger(value.warningCount) && value.warningCount >= 0
-        ? value.warningCount
-        : 0;
-
-    if (fileName.length === 0 || serviceName.length === 0 || savedAt.length === 0 || itemCount === null || !Array.isArray(value.items)) {
-      return null;
-    }
-
-    const items = value.items
-      .map((item) => parsePersistedPreviewItem(item))
-      .filter((item): item is PersistedPreviewItem => item !== null)
-      .sort((left, right) => left.order - right.order);
-
-    if (items.length !== value.items.length) {
-      return null;
-    }
-
-    return {
-      fileName,
-      serviceName,
-      savedAt,
-      itemCount,
-      warningCount,
-      items
-    };
-  };
-
-  const parseServiceItemRecord = (value: unknown): ServiceItemSummary | null => {
-    if (!isObjectRecord(value)) {
-      return null;
-    }
-
-    const id = typeof value.id === "string" ? value.id.trim() : "";
-    const pluginType = typeof value.pluginType === "string" ? value.pluginType.trim() : "";
-    const contentId = typeof value.contentId === "string" ? value.contentId.trim() : "";
-    const order = typeof value.order === "number" && Number.isInteger(value.order) ? value.order : null;
-    const themeId = typeof value.themeId === "string" ? value.themeId.trim() : value.themeId === null ? null : null;
-
-    if (id.length === 0 || pluginType.length === 0 || contentId.length === 0 || order === null) {
-      return null;
-    }
-
-    return {
-      id,
-      title: "",
-      pluginType,
-      contentId,
-      order,
-      themeId
-    };
-  };
-
-  const parseErrorMessage = async (response: Response, fallback: string): Promise<string> => {
-    const payload = (await readJsonSafely(response)) as { error?: string } | null;
-
-    if (!payload || typeof payload.error !== "string" || payload.error.trim().length === 0) {
-      return fallback;
-    }
-
-    return payload.error.trim();
   };
 
   const loadThemeDetailById = async (themeId: string): Promise<ThemeDetail | null> => {
@@ -1696,12 +896,12 @@
       throw new Error("Service loaded, but core service metadata was malformed.");
     }
 
-    const rawItems = Array.isArray(payload.items) ? payload.items : [];
+    const rawItems: unknown[] = Array.isArray(payload.items) ? payload.items : [];
     const parsedItems = rawItems
       .map((item) => parseServiceItemRecord(item))
       .filter((item): item is ServiceItemSummary => item !== null)
       .sort((left, right) => left.order - right.order)
-      .map((item) => mapServiceItem(item));
+      .map((item) => mapServiceItem(item, contentTitleById));
 
     currentService = summary;
     serviceItems = parsedItems;
@@ -1780,16 +980,6 @@
     } finally {
       isCreatingService = false;
     }
-  };
-
-  const formatSavedAt = (iso: string): string => {
-    const parsed = new Date(iso);
-
-    if (Number.isNaN(parsed.getTime())) {
-      return iso;
-    }
-
-    return parsed.toLocaleString();
   };
 
   const registerPreviewTitles = (preview: PersistedServicePreview) => {
@@ -2583,11 +1773,7 @@
         throw new Error(`Failed to load custom slides (${response.status})`);
       }
 
-      const payload = (await response.json()) as {
-        id: string;
-        title: string;
-        slides: Array<{ text: string }>;
-      };
+      const payload = (await response.json()) as CustomSlideSetPayload;
 
       customSlidesEditorOpen = true;
       customSlidesEditorMode = "edit";
@@ -2751,10 +1937,6 @@
     };
   };
 
-  const defaultLabelForSongSection = (sectionType: SongSectionType, index: number): string => {
-    return `${formatSectionTypeLabel(sectionType)} ${index + 1}`;
-  };
-
   const openCreateSongsEditor = () => {
     songsEditorOpen = true;
     songsEditorMode = "create";
@@ -2763,7 +1945,7 @@
     songsEditorAuthor = "";
     songsEditorKey = "";
     songsEditorCopyright = "";
-    songsEditorSections = [createSongEditorSection("verse", { label: "Verse 1" })];
+    songsEditorSections = [createSongEditorSection("verse", { overrides: { label: "Verse 1" } })];
     songsSaving = false;
   };
 
@@ -2795,14 +1977,17 @@
         .sort((left, right) => left.order - right.order)
         .map((section, index) =>
           createSongEditorSection(section.type, {
-            id: generateUUID(),
-            label: section.label ?? defaultLabelForSongSection(section.type, index),
-            lyrics: section.lyrics ?? ""
+            nextIndex: index,
+            overrides: {
+              id: generateUUID(),
+              label: section.label ?? defaultLabelForSongSection(section.type, index),
+              lyrics: section.lyrics ?? ""
+            }
           })
         );
 
       if (songsEditorSections.length === 0) {
-        songsEditorSections = [createSongEditorSection("verse", { label: "Verse 1" })];
+        songsEditorSections = [createSongEditorSection("verse", { overrides: { label: "Verse 1" } })];
       }
     } catch {
       serviceMessage = "Could not load this song.";
@@ -2878,7 +2063,7 @@
 
   const removeSongEditorSection = (sectionId: string) => {
     const next = songsEditorSections.filter((section) => section.id !== sectionId);
-    songsEditorSections = next.length > 0 ? next : [createSongEditorSection("verse", { label: "Verse 1" })];
+    songsEditorSections = next.length > 0 ? next : [createSongEditorSection("verse", { overrides: { label: "Verse 1" } })];
   };
 
   const saveSongsEditor = async () => {
@@ -3748,113 +2933,6 @@
     }
   };
 
-  const parseIncomingState = (payload: unknown): ControlLiveState | null => {
-    if (typeof payload !== "object" || payload === null) {
-      return null;
-    }
-
-    const candidate = payload as Record<string, unknown>;
-
-    if (candidate.state !== "idle" && candidate.state !== "live") {
-      return null;
-    }
-
-    if (typeof candidate.blanked !== "boolean") {
-      return null;
-    }
-
-    const readStringOrNull = (value: unknown): string | null => {
-      if (typeof value !== "string") {
-        return null;
-      }
-
-      const trimmed = value.trim();
-      return trimmed.length > 0 ? trimmed : null;
-    };
-
-    const readIntegerOrFallback = (value: unknown, fallback: number): number => {
-      return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fallback;
-    };
-
-    const parseMediaPlaybackState = (
-      value: unknown
-    ): { mediaId: string | null; playbackState: "playing" | "paused" | "stopped"; updatedAt: string } | undefined => {
-      if (typeof value !== "object" || value === null) {
-        return undefined;
-      }
-
-      const record = value as Record<string, unknown>;
-      const mediaId = typeof record.mediaId === "string" ? record.mediaId.trim() : record.mediaId === null ? null : null;
-      const playbackState = record.playbackState;
-
-      if (playbackState !== "playing" && playbackState !== "paused" && playbackState !== "stopped") {
-        return undefined;
-      }
-
-      const updatedAt =
-        typeof record.updatedAt === "string" && record.updatedAt.trim().length > 0
-          ? record.updatedAt
-          : new Date().toISOString();
-
-      return {
-        mediaId,
-        playbackState,
-        updatedAt
-      };
-    };
-
-    const rawSlide = Object.hasOwn(candidate, "slide") ? candidate.slide : null;
-    const slideRecord =
-      typeof rawSlide === "object" && rawSlide !== null
-        ? (rawSlide as {
-            id?: unknown;
-            pluginType?: unknown;
-            contentId?: unknown;
-            title?: unknown;
-            text?: unknown;
-            content?: unknown;
-            html?: unknown;
-            [key: string]: unknown;
-          })
-        : null;
-
-    const normalizedSlide = slideRecord
-      ? {
-          ...slideRecord,
-          ...(typeof slideRecord.id === "string" ? { id: slideRecord.id } : { id: undefined }),
-          ...(typeof slideRecord.pluginType === "string"
-            ? { pluginType: slideRecord.pluginType }
-            : { pluginType: undefined }),
-          ...(typeof slideRecord.contentId === "string" ? { contentId: slideRecord.contentId } : { contentId: undefined }),
-          ...(typeof slideRecord.title === "string" ? { title: slideRecord.title } : { title: undefined }),
-          ...(typeof slideRecord.text === "string" ? { text: slideRecord.text } : { text: undefined }),
-          ...(Object.hasOwn(slideRecord, "content") ? { content: slideRecord.content } : {}),
-          ...(typeof slideRecord.html === "string" ? { html: slideRecord.html } : { html: undefined })
-        }
-      : null;
-
-    return {
-      state: candidate.state,
-      slide: normalizedSlide,
-      blanked: candidate.blanked,
-      isLive: typeof candidate.isLive === "boolean" ? candidate.isLive : candidate.state === "live",
-      transitionType:
-        candidate.transitionType === TransitionType.Cut ||
-        candidate.transitionType === TransitionType.Fade ||
-        candidate.transitionType === TransitionType.SlideLeft ||
-        candidate.transitionType === TransitionType.SlideRight
-          ? candidate.transitionType
-          : TransitionType.Fade,
-      transitionDurationMs: readIntegerOrFallback(candidate.transitionDurationMs, 300),
-      currentServiceId: readStringOrNull(candidate.currentServiceId),
-      currentItemId: readStringOrNull(candidate.currentItemId),
-      currentItemIndex: readIntegerOrFallback(candidate.currentItemIndex, 0),
-      currentSlideIndex: readIntegerOrFallback(candidate.currentSlideIndex, 0),
-      mediaPlaybackState: parseMediaPlaybackState(candidate.mediaPlaybackState),
-      updatedAt: readStringOrNull(candidate.updatedAt) ?? undefined
-    };
-  };
-
 
   $effect(() => {
     if (customSlidesEditorOpen || songsEditorOpen || themeManagerOpen || pendingConfirmationOpen || serviceDialogsOpen) {
@@ -4159,7 +3237,7 @@
             songsEditorCopyright = value;
           }}
           onAddSection={() => {
-            songsEditorSections = [...songsEditorSections, createSongEditorSection("verse")];
+            songsEditorSections = [...songsEditorSections, createSongEditorSection("verse", { nextIndex: songsEditorSections.length })];
           }}
           onSectionTypeChange={updateSongEditorSectionType}
           onSectionLabelChange={updateSongEditorSectionLabel}
