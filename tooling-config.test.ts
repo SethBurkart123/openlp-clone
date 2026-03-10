@@ -7,6 +7,24 @@ const repoRoot = import.meta.dir;
 const readText = (relativePath: string) => readFileSync(join(repoRoot, relativePath), "utf8");
 const readJson = <T>(relativePath: string): T => JSON.parse(readText(relativePath)) as T;
 
+const hasBuildSurface = (relativeDir: string): boolean => {
+  if (existsSync(join(repoRoot, relativeDir, "vite.config.ts"))) {
+    return true;
+  }
+
+  const tsconfigPath = join(repoRoot, relativeDir, "tsconfig.json");
+
+  if (!existsSync(tsconfigPath)) {
+    return false;
+  }
+
+  const tsconfig = JSON.parse(readFileSync(tsconfigPath, "utf8")) as {
+    compilerOptions?: { outDir?: string };
+  };
+
+  return typeof tsconfig.compilerOptions?.outDir === "string" && tsconfig.compilerOptions.outDir.length > 0;
+};
+
 const listWorkspacePackageJsonPaths = () => {
   const packageDirs = ["packages", "packages/plugins"];
 
@@ -105,7 +123,9 @@ describe("developer tooling configuration", () => {
     expect(servicesManifest).toContain("http://localhost:4101");
   });
 
-  test("workspace packages expose turbo-compatible test and lint scripts", () => {
+  test("buildable workspace packages expose turbo-compatible build, test, and lint scripts", () => {
+    const buildablePackages: string[] = [];
+
     for (const packageJsonPath of listWorkspacePackageJsonPaths()) {
       const packageJson = readJson<{ scripts?: Record<string, string> }>(packageJsonPath);
       const packageDir = packageJsonPath.replace(/\/package\.json$/, "");
@@ -113,9 +133,17 @@ describe("developer tooling configuration", () => {
       expect(packageJson.scripts?.typecheck).toBeString();
       expect(packageJson.scripts?.lint).toBeString();
 
+      if (hasBuildSurface(packageDir)) {
+        buildablePackages.push(packageDir);
+        expect(packageJson.scripts?.build).toBeString();
+      }
+
       if (hasTestFiles(packageDir)) {
         expect(packageJson.scripts?.test).toBeString();
       }
     }
+
+    expect(buildablePackages).toContain("packages/control-panel");
+    expect(buildablePackages.length).toBeGreaterThan(1);
   });
 });
