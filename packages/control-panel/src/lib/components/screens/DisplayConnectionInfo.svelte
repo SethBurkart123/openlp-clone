@@ -1,5 +1,4 @@
 <script lang="ts">
-  import QRCode from "qrcode";
   import { getDisplayUrl, copyToClipboard } from "$lib/utils/display-url";
 
   interface Props {
@@ -17,18 +16,30 @@
 
   $effect(() => {
     const url = displayUrl;
+    let cancelled = false;
 
-    QRCode.toDataURL(url, {
-      width: 180,
-      margin: 2,
-      color: { dark: "#f8fafc", light: "#020617" }
-    })
+    void import("qrcode")
+      .then(({ toDataURL }) =>
+        toDataURL(url, {
+          width: 180,
+          margin: 2,
+          color: { dark: "#f8fafc", light: "#020617" }
+        })
+      )
       .then((dataUrl) => {
-        qrDataUrl = dataUrl;
+        if (!cancelled) {
+          qrDataUrl = dataUrl;
+        }
       })
       .catch(() => {
-        qrDataUrl = null;
+        if (!cancelled) {
+          qrDataUrl = null;
+        }
       });
+
+    return () => {
+      cancelled = true;
+    };
   });
 
   const handleCopy = async () => {

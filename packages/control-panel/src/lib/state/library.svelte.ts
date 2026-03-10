@@ -144,6 +144,26 @@ const defaultPromptFn: PromptLike = (message = "", defaultValue = "") => {
   return window.prompt(message, defaultValue);
 };
 
+function defaultSetMessage() {
+  return undefined;
+}
+
+function defaultPickImageFile() {
+  return selectSingleFile("image/*");
+}
+
+function defaultPickMediaFile() {
+  return selectSingleFile("video/*,audio/*");
+}
+
+function defaultGenerateId() {
+  return crypto.randomUUID();
+}
+
+function defaultNow(): Date {
+  return new Date();
+}
+
 const resolveContentKey = (pluginType: string, contentId: string): string => {
   if (pluginType === customSlidesPluginId) {
     return `${customSlidesPluginId}:${contentId}`;
@@ -166,13 +186,13 @@ const resolveContentKey = (pluginType: string, contentId: string): string => {
 
 export const createLibraryState = (options: LibraryStateOptions = {}): LibraryState => {
   const fetchFn = options.fetchFn ?? fetch;
-  const setMessage = options.setMessage ?? (() => undefined);
-  const pickImageFile = options.pickImageFile ?? (() => selectSingleFile("image/*"));
-  const pickMediaFile = options.pickMediaFile ?? (() => selectSingleFile("video/*,audio/*"));
+  const setMessage = options.setMessage ?? defaultSetMessage;
+  const pickImageFile = options.pickImageFile ?? defaultPickImageFile;
+  const pickMediaFile = options.pickMediaFile ?? defaultPickMediaFile;
   const promptFn = options.promptFn ?? defaultPromptFn;
   const readFileAsDataUrl = options.readFileAsDataUrl ?? defaultReadFileAsDataUrl;
-  const generateId = options.generateId ?? (() => crypto.randomUUID());
-  const now = options.now ?? (() => new Date());
+  const generateId = options.generateId ?? defaultGenerateId;
+  const now = options.now ?? defaultNow;
 
   let plugins = $state<PluginSummary[]>([]);
   let selectedPluginId = $state<string | null>(null);
@@ -190,8 +210,6 @@ export const createLibraryState = (options: LibraryStateOptions = {}): LibrarySt
 
   let songsSearchRequestSequence = 0;
   let imageLibraryRequestSequence = 0;
-
-  const deletingContentId = $derived.by(() => deletingCustomSlidesId ?? deletingSongId ?? deletingImageId ?? deletingMediaId);
 
   const updateContentTitlesForPlugin = (pluginId: string, items: LibraryItemSummary[]) => {
     const nextTitles = { ...contentTitleById };
@@ -1067,7 +1085,7 @@ export const createLibraryState = (options: LibraryStateOptions = {}): LibrarySt
       return deletingMediaId;
     },
     get deletingContentId() {
-      return deletingContentId;
+      return deletingCustomSlidesId ?? deletingSongId ?? deletingImageId ?? deletingMediaId;
     },
     get assigningImageId() {
       return assigningImageId;
