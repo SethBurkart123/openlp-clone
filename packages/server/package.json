@@ -10,7 +10,8 @@
     "start": "bun src/index.ts",
     "test": "bun test",
     "db:migrate": "bun src/db/migrate.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "bun run typecheck"
   },
   "dependencies": {
     "@worship-presenter/core": "workspace:*",

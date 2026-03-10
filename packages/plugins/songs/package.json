@@ -12,7 +12,9 @@
     "@worship-presenter/core": "workspace:*"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "bun run typecheck"
   },
   "devDependencies": {
     "@types/bun": "^1.3.2",

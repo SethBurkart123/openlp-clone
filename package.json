@@ -8,14 +8,22 @@
     "packages/plugins/*"
   ],
   "scripts": {
-    "dev": "bun run --filter @worship-presenter/server dev",
-    "test": "bun test",
-    "typecheck": "bun run --filter '*' typecheck",
-    "lint": "bun run typecheck"
+    "setup": "./.factory/init.sh",
+    "dev": "turbo run dev --parallel",
+    "dev:server": "bun run --filter @worship-presenter/server dev",
+    "dev:control-panel": "bun run --filter @worship-presenter/control-panel dev",
+    "build": "turbo run build",
+    "test": "bun test ./tooling-config.test.ts && turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint"
+  },
+  "overrides": {
+    "vite": "7.1.7"
   },
   "devDependencies": {
     "@typescript-eslint/types": "^8.46.1",
     "drizzle-kit": "^0.31.9",
+    "turbo": "^2.0.0",
     "typescript": "^5.9.2"
   }
 }

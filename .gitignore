@@ -4,3 +4,6 @@ node_modules
 build
 dist
 data
+.turbo
+**/.turbo
+bun.lockb
