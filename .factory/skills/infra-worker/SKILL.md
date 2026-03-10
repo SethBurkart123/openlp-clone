@@ -24,7 +24,7 @@ These features create the foundation that all other features build upon.
 
 ### 1. Understand the Feature
 
-Read the feature description, preconditions, expectedBehavior, and verificationSteps from features.json carefully. Check `.factory/library/` for relevant architectural decisions and patterns. Check `.factory/research/` for technology-specific guidance (especially `bun-hono-drizzle-research.md` and `svelte5-patterns-research.md`).
+Read the feature description, preconditions, expectedBehavior, and verificationSteps from features.json carefully. Check `.factory/library/` for relevant architectural decisions and patterns. Check `.factory/research/` when the feature changes architecture, tooling, or technology usage in a way that could benefit from existing research context (especially `bun-hono-drizzle-research.md` and `svelte5-patterns-research.md`).
 
 ### 2. Plan the Implementation
 
@@ -34,18 +34,20 @@ Before writing any code, plan what files need to be created/modified. For infras
 - Type definitions (shared types go in `packages/core/`)
 - Configuration files (tsconfig, package.json, etc.)
 
-### 3. Write Tests First (TDD)
+### 3. Choose the Right Validation Strategy
 
-Write failing tests BEFORE implementation:
+For executable infrastructure changes, write failing tests BEFORE implementation:
 - Use `bun test` for all backend/core packages
 - Use `vitest` for SvelteKit control panel components
 - Test the public API surface of the module
 - Cover expected behaviors from the feature spec
 - Run tests to confirm they fail: `bun test <path>`
 
+For docs-only or configuration-only features with no meaningful new executable surface, skip forced TDD and instead define the smallest honest verification plan up front (for example smoke checks, command validation, and cross-checking docs against the real repo state). Record that choice explicitly in the handoff.
+
 ### 4. Implement
 
-Build the feature to make tests pass:
+Build the feature to make tests pass, or complete the planned docs/config change without inventing fake tests:
 - Follow patterns from `.factory/research/` docs
 - Use `workspace:*` for cross-package dependencies
 - Keep packages focused — don't put server code in core, UI code in server, etc.
