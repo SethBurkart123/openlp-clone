@@ -21,6 +21,7 @@ Environment variables, external dependencies, and setup notes.
 ## Validation Workflow
 - Root `bun test` runs `bun test ./tooling-config.test.ts && turbo run test`, so it includes the control-panel Vitest suite alongside backend/core/plugin tests.
 - Use `bun run --filter @worship-presenter/control-panel test` when you need a narrower frontend-only test loop.
+- Bare `bun test` from the repo root currently also discovers compiled `packages/server/dist/test/*.js` files and fails there because those dist tests look for migrations relative to `dist/`. Treat that as a pre-existing repo issue and use the configured `bun run test` command for validation until the raw discovery path is cleaned up.
 
 ## Service Lifecycle Gotcha
 - `bun run dev:server` ultimately spawns a `bun --hot src/index.ts` child under the repo root/package-server working directories.

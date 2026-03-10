@@ -12,7 +12,7 @@ describe("DisplayConnectionInfo", () => {
 
     const urlElement = screen.getByTitle(/:\d+\/display$/);
     expect(urlElement).toBeInTheDocument();
-    expect(urlElement.textContent).toMatch(/:4100\/display$/);
+    expect(urlElement.textContent).toMatch(/:4101\/display$/);
   });
 
   test("renders heading and instructions in default mode", () => {
@@ -48,7 +48,7 @@ describe("DisplayConnectionInfo", () => {
 
     expect(window.open).toHaveBeenCalledTimes(1);
     const [url, target] = (window.open as ReturnType<typeof vi.fn>).mock.calls[0]!;
-    expect(url).toContain(":4100/display");
+    expect(url).toContain(":4101/display");
     expect(target).toBe("_blank");
   });
 
@@ -85,11 +85,11 @@ describe("DisplayConnectionInfo", () => {
   });
 
   test("display URL uses LAN hostname, not localhost", () => {
-    // jsdom sets hostname to "localhost" by default, which is expected in
-    // test environments.  The utility is tested separately with LAN IPs.
+    // The utility owns LAN host selection. Components should at least surface
+    // the proxied /display entrypoint consistently.
     render(DisplayConnectionInfo);
 
     const urlElement = screen.getByTitle(/:\d+\/display$/);
-    expect(urlElement.textContent).toContain(":4100/display");
+    expect(urlElement.textContent).toContain(":4101/display");
   });
 });

@@ -1,32 +1,82 @@
 /**
- * Computes a shareable display URL based on the current hostname.
+ * Computes a shareable control-panel display entry URL.
  *
- * Uses `window.location.hostname` so the URL is LAN-accessible — other
- * devices on the same network can open it directly.  Falls back to
- * "localhost" when `window.location` is unavailable (SSR / tests).
- *
- * The display is always served by the server on port 4100.
+ * The preferred entrypoint is the proxied `/display` route on the control
+ * panel itself so the display shell still loads even when the upstream server
+ * has not started yet. When the browser is on `localhost`, a dev-time LAN host
+ * can be injected by Vite so copy/QR sharing stays reachable from other
+ * devices on the same network.
  */
 
-const SERVER_PORT = 4100;
+declare const __WORSHIP_PRESENTER_DEV_LAN_HOST__: string | undefined;
+
+const DISPLAY_ENTRY_PORT = 4101;
+
+const isLoopbackHostname = (hostname: string): boolean => {
+  const normalized = hostname.trim().toLowerCase();
+
+  return (
+    normalized === "localhost" ||
+    normalized === "0.0.0.0" ||
+    normalized === "::1" ||
+    normalized === "[::1]" ||
+    normalized.startsWith("127.")
+  );
+};
+
+const normalizeShareHost = (value: string | null | undefined): string | null => {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed || isLoopbackHostname(trimmed)) {
+    return null;
+  }
+
+  return trimmed;
+};
 
 export interface DisplayUrlOptions {
   /** Override `window.location` for testing. */
-  location?: Pick<Location, "hostname" | "protocol">;
+  location?: Pick<Location, "hostname" | "protocol" | "port">;
+  /** Override the preferred LAN/share host. Pass `null` to disable the dev fallback. */
+  shareHost?: string | null;
 }
+
+const getConfiguredShareHost = (options: DisplayUrlOptions): string | null => {
+  if (Object.hasOwn(options, "shareHost")) {
+    return normalizeShareHost(options.shareHost);
+  }
+
+  return normalizeShareHost(
+    typeof __WORSHIP_PRESENTER_DEV_LAN_HOST__ === "string" ? __WORSHIP_PRESENTER_DEV_LAN_HOST__ : null
+  );
+};
+
+const resolveDisplayHostname = (options: DisplayUrlOptions): string => {
+  const loc = options.location ?? (typeof globalThis.location !== "undefined" ? globalThis.location : undefined);
+  const hostname = loc?.hostname?.trim() || "";
+
+  if (hostname && !isLoopbackHostname(hostname)) {
+    return hostname;
+  }
+
+  return (getConfiguredShareHost(options) ?? hostname) || "localhost";
+};
 
 /**
  * Returns the shareable display page URL, e.g.
- * `http://192.168.1.42:4100/display`.
+ * `http://192.168.1.42:4101/display`.
  */
 export const getDisplayUrl = (options: DisplayUrlOptions = {}): string => {
   const loc =
     options.location ?? (typeof globalThis.location !== "undefined" ? globalThis.location : undefined);
 
-  const hostname = loc?.hostname || "localhost";
   const protocol = loc?.protocol || "http:";
+  const hostname = resolveDisplayHostname(options);
 
-  return `${protocol}//${hostname}:${SERVER_PORT}/display`;
+  return `${protocol}//${hostname}:${DISPLAY_ENTRY_PORT}/display`;
 };
 
 /**

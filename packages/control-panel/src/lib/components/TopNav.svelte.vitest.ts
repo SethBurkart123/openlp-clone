@@ -27,7 +27,7 @@ describe("TopNav", () => {
     expect(window.open).toHaveBeenCalledTimes(1);
 
     const [url, target, features] = (window.open as ReturnType<typeof vi.fn>).mock.calls[0]!;
-    expect(url).toContain(":4100/display");
+    expect(url).toContain(":4101/display");
     expect(target).toBe("_blank");
     expect(features).toContain("noopener");
   });
