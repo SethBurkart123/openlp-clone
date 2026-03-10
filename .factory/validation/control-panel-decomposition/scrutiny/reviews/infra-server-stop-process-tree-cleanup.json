@@ -1,0 +1,15 @@
+{
+  "featureId": "infra-server-stop-process-tree-cleanup",
+  "reviewedAt": "2026-03-10T05:37:18Z",
+  "commitId": "ee68c727ac7d1530b8a8d3e024a4c8f1b6f3181a",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "The infrastructure fix addresses a real validator hazard: the detached hot-reload child on port 4100. Replacing the fragile one-liner with a repo-scoped Python helper is a reasonable containment strategy, the services manifest now points at the helper, and the tooling regression test locks that wiring in place. The manual stop/restart verification in the handoff matches the intended mission need, and I did not find an obvious repo-scope or process-matching flaw in the reviewed change set.",
+    "issues": []
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": null,
+  "summary": "Pass. I reviewed the feature handoff, transcript skeleton, and commit `ee68c727ac7d1530b8a8d3e024a4c8f1b6f3181a`, then checked the manifest and helper-script scope. The new stop helper directly resolves the previously documented process-tree leak and is backed by both regression coverage and live start/stop verification."
+}

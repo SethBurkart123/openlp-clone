@@ -1,0 +1,15 @@
+{
+  "featureId": "decomp-extract-shared-types-and-utils",
+  "reviewedAt": "2026-03-10T05:37:18Z",
+  "commitId": "a989ed0f3990c7c51238fe0ab16c06b6f23acb30",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "The extraction is clean and appropriately behavior-preserving. Shared types moved into domain-specific modules, parsing/helpers moved into dedicated utilities, and the page shell now imports those boundaries instead of carrying inline definitions. The added utility characterization suites cover the risky parser and fallback surfaces well, and the current validators show the refactor did not regress existing control-panel or workspace behavior.",
+    "issues": []
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": null,
+  "summary": "Pass. I reviewed the feature handoff, transcript skeleton, and commit `a989ed0f3990c7c51238fe0ab16c06b6f23acb30`, then spot-checked the extracted type/util modules and current page shell wiring. The refactor cleanly reduces `+page.svelte` responsibility, preserves existing utility behavior with new characterization coverage, and does not leave behind obvious correctness or maintainability regressions."
+}

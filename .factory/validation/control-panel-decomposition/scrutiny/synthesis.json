@@ -1,0 +1,40 @@
+{
+  "milestone": "control-panel-decomposition",
+  "round": 1,
+  "status": "pass",
+  "validatorsRun": {
+    "test": {
+      "passed": true,
+      "command": "bun run test",
+      "exitCode": 0
+    },
+    "typecheck": {
+      "passed": true,
+      "command": "bun run typecheck",
+      "exitCode": 0
+    },
+    "lint": {
+      "passed": true,
+      "command": "bun run lint",
+      "exitCode": 0
+    }
+  },
+  "reviewsSummary": {
+    "total": 7,
+    "passed": 7,
+    "failed": 0,
+    "failedFeatures": []
+  },
+  "blockingIssues": [],
+  "appliedUpdates": [],
+  "suggestedGuidanceUpdates": [
+    {
+      "target": "scrutiny-feature-reviewer droid",
+      "suggestion": "Fix the reviewer droid model configuration so Task launches do not fail with `Invalid model: custom:GPT-5.4`; until then, scrutiny validators must continue falling back to direct manual review artifact generation.",
+      "evidence": "This scrutiny run attempted to spawn all seven `scrutiny-feature-reviewer` subagents, and every launch failed immediately with the same model-resolution error even though `GPT-5.4` is listed as an available model. The mission AGENTS fallback guidance allowed manual review completion, but the infrastructure issue prevented the intended parallel reviewer flow.",
+      "isSystemic": true
+    }
+  ],
+  "rejectedObservations": [],
+  "previousRound": null
+}
