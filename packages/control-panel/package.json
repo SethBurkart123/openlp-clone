@@ -7,7 +7,7 @@
     "dev": "vite dev --port 4101 --strictPort",
     "build": "vite build",
     "preview": "vite preview --port 4101 --strictPort",
-    "test": "vitest run",
+    "test": "node ../../node_modules/vitest/vitest.mjs run --config ./vitest.config.ts",
     "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "lint": "bun run typecheck"
   },

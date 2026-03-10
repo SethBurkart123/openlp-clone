@@ -148,4 +148,12 @@ describe("developer tooling configuration", () => {
     expect(buildablePackages).toContain("packages/control-panel");
     expect(buildablePackages.length).toBeGreaterThan(1);
   });
+
+  test("control-panel test script uses the Node-backed Vitest entrypoint", () => {
+    const controlPanelPackageJson = readJson<{ scripts?: Record<string, string> }>("packages/control-panel/package.json");
+
+    expect(controlPanelPackageJson.scripts?.test).toBe(
+      "node ../../node_modules/vitest/vitest.mjs run --config ./vitest.config.ts"
+    );
+  });
 });

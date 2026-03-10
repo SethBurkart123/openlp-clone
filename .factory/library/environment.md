@@ -20,7 +20,7 @@ Environment variables, external dependencies, and setup notes.
 
 ## Validation Workflow
 - Root `bun test` runs `bun test ./tooling-config.test.ts && turbo run test`, so it includes the control-panel Vitest suite alongside backend/core/plugin tests.
-- Use `bun run --filter @worship-presenter/control-panel test` when you need a narrower frontend-only test loop.
+- Use `bun run --filter @worship-presenter/control-panel test` when you need a narrower frontend-only test loop. The control-panel package now routes that script through `node ../../node_modules/vitest/vitest.mjs run --config ./vitest.config.ts` instead of the `vitest` bin shim because direct Bun-spawned uncached Vitest startups have intermittently hit an esbuild `write EPIPE` failure on current worker machines.
 - Bare `bun test` from the repo root currently also discovers compiled `packages/server/dist/test/*.js` files and fails there because those dist tests look for migrations relative to `dist/`. Treat that as a pre-existing repo issue and use the configured `bun run test` command for validation until the raw discovery path is cleaned up.
 
 ## Service Lifecycle Gotcha
