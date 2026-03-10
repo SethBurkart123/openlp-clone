@@ -66,7 +66,6 @@ const toTopic = (connectionType: ConnectionType): SyncTopic => {
 const encodeMessage = (message: SyncMessage): string => JSON.stringify(message);
 
 const createClientId = (): string => `client_${crypto.randomUUID()}`;
-const defaultScreenName = (screenId: string): string => `Screen ${screenId}`;
 
 const parseScreenIdFromClientId = (clientId: string): string => {
   const trimmed = clientId.trim();
@@ -128,6 +127,7 @@ export class WebSocketSyncEngine {
   private readonly knownScreens = new Map<string, ScreenRecord>();
   private templateRegistry: SyncViewTemplateRegistry | null = null;
   private liveState: LiveStatePayload = INITIAL_LIVE_STATE;
+  private nextDisplayNumber = 1;
 
   public handleOpen(socket: SyncSocket, meta: ConnectionMeta): TrackedConnection {
     const clientId = meta.requestedClientId && meta.requestedClientId.trim() !== "" ? meta.requestedClientId : createClientId();
@@ -379,6 +379,12 @@ export class WebSocketSyncEngine {
     return { ...updated };
   }
 
+  private generateFriendlyDisplayName(): string {
+    const name = `Display ${this.nextDisplayNumber}`;
+    this.nextDisplayNumber++;
+    return name;
+  }
+
   private syncScreenOnConnect(connectionType: ConnectionType, clientId: string): ScreenRecord | null {
     if (connectionType !== "display") {
       return null;
@@ -393,7 +399,7 @@ export class WebSocketSyncEngine {
 
     const next: ScreenRecord = {
       screenId,
-      screenName: existing?.screenName ?? defaultScreenName(screenId),
+      screenName: existing?.screenName ?? this.generateFriendlyDisplayName(),
       assignedTemplate: existing?.assignedTemplate ?? "main-projector",
       connectionStatus: "online",
       clientId

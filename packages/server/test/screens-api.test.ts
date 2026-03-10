@@ -85,7 +85,7 @@ describe("screen routes", () => {
     expect(body.screens).toHaveLength(1);
     expect(body.screens[0]).toMatchObject({
       screenId: "display-main",
-      screenName: "Screen display-main",
+      screenName: "Display 1",
       assignedTemplate: "main-projector",
       connectionStatus: "online"
     });
@@ -400,7 +400,7 @@ describe("screen routes", () => {
     expect(body.screens).toEqual([
       {
         screenId: "display-offline",
-        screenName: "Screen display-offline",
+        screenName: "Display 1",
         assignedTemplate: "lyrics-only",
         connectionStatus: "offline",
         clientId: null

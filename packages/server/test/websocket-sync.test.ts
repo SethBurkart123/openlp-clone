@@ -118,7 +118,7 @@ describe("WebSocket sync engine", () => {
       reconnected: false,
       screen: {
         screenId: connection.clientId,
-        screenName: `Screen ${connection.clientId}`,
+        screenName: "Display 1",
         assignedTemplate: "main-projector",
         connectionStatus: "online"
       }
@@ -552,6 +552,94 @@ describe("WebSocket sync engine", () => {
     expect(switchedHtml).toContain("lyrics-only-template");
     expect(switchedHtml).toContain("Through many dangers");
     expect(switchedHtml).not.toContain("stage-monitor-template");
+  });
+
+  test("assigns sequential friendly names to new display connections", () => {
+    const engine = new WebSocketSyncEngine();
+    const socket1 = new MockSocket();
+    const socket2 = new MockSocket();
+    const socket3 = new MockSocket();
+
+    engine.handleOpen(socket1, { connectionType: "display", requestedClientId: "display-aaa" });
+    engine.handleOpen(socket2, { connectionType: "display", requestedClientId: "display-bbb" });
+    engine.handleOpen(socket3, { connectionType: "display", requestedClientId: "display-ccc" });
+
+    const screens = engine.getScreens();
+
+    const screenNames = screens.map((s) => s.screenName).sort();
+    expect(screenNames).toEqual(["Display 1", "Display 2", "Display 3"]);
+  });
+
+  test("reconnecting display retains its friendly name, does not increment counter", () => {
+    const engine = new WebSocketSyncEngine();
+    const first = new MockSocket();
+
+    engine.handleOpen(first, { connectionType: "display", requestedClientId: "display-persist" });
+
+    const screen1 = engine.getScreen("display-persist");
+    expect(screen1?.screenName).toBe("Display 1");
+
+    engine.handleClose(first);
+
+    const second = new MockSocket();
+    engine.handleOpen(second, { connectionType: "display", requestedClientId: "display-persist" });
+
+    const screen2 = engine.getScreen("display-persist");
+    expect(screen2?.screenName).toBe("Display 1");
+    expect(screen2?.connectionStatus).toBe("online");
+
+    // A new display should get Display 2, not Display 1
+    const third = new MockSocket();
+    engine.handleOpen(third, { connectionType: "display", requestedClientId: "display-new" });
+
+    const screen3 = engine.getScreen("display-new");
+    expect(screen3?.screenName).toBe("Display 2");
+  });
+
+  test("renamed display preserves custom name across reconnect, new displays still get next sequential number", () => {
+    const engine = new WebSocketSyncEngine();
+    const socket1 = new MockSocket();
+
+    engine.handleOpen(socket1, { connectionType: "display", requestedClientId: "display-rename-test" });
+    expect(engine.getScreen("display-rename-test")?.screenName).toBe("Display 1");
+
+    engine.updateScreenName("display-rename-test", "Main Projector");
+    expect(engine.getScreen("display-rename-test")?.screenName).toBe("Main Projector");
+
+    engine.handleClose(socket1);
+
+    const socket2 = new MockSocket();
+    engine.handleOpen(socket2, { connectionType: "display", requestedClientId: "display-rename-test" });
+    expect(engine.getScreen("display-rename-test")?.screenName).toBe("Main Projector");
+
+    const socket3 = new MockSocket();
+    engine.handleOpen(socket3, { connectionType: "display", requestedClientId: "display-another" });
+    expect(engine.getScreen("display-another")?.screenName).toBe("Display 2");
+  });
+
+  test("display:connect payload includes friendly name in screen object", () => {
+    const engine = new WebSocketSyncEngine();
+    const controlSocket = new MockSocket();
+
+    engine.handleOpen(controlSocket, { connectionType: "control", requestedClientId: "control-1" });
+    controlSocket.messages.length = 0;
+
+    const displaySocket = new MockSocket();
+    engine.handleOpen(displaySocket, { connectionType: "display", requestedClientId: "display-friendly" });
+
+    const connectMessage = findMessage(displaySocket, "display:connect");
+    expect(connectMessage?.payload).toMatchObject({
+      screen: {
+        screenName: "Display 1"
+      }
+    });
+
+    const controlConnect = findMessage(controlSocket, "display:connect");
+    expect(controlConnect?.payload).toMatchObject({
+      screen: {
+        screenName: "Display 1"
+      }
+    });
   });
 
   test("/ws route accepts WebSocket connections", async () => {
