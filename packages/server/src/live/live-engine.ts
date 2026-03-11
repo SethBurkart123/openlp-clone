@@ -540,20 +540,41 @@ export class LiveEngine {
     const resolvedMediaId =
       resolvedItem.item.pluginType === "media" ? parseMediaContentId(resolvedItem.item.contentId) : null;
 
+    const currentSlideMediaId =
+      this.state.slide?.pluginType === "media" ? parseMediaContentId(this.state.slide.contentId) : null;
+    const isLeavingPlayingMedia =
+      currentSlideMediaId !== null &&
+      this.state.mediaPlaybackState.mediaId === currentSlideMediaId &&
+      this.state.mediaPlaybackState.playbackState === "playing";
+
+    if (isLeavingPlayingMedia) {
+      this.syncEngine.broadcast(
+        {
+          type: "live:media:pause",
+          payload: {
+            mediaId: this.state.mediaPlaybackState.mediaId,
+            playbackState: "paused",
+            updatedAt: new Date().toISOString()
+          }
+        },
+        "display"
+      );
+    }
+
     const nextPlaybackState =
       resolvedItem.item.pluginType === "media" && resolvedMediaId
         ? {
             mediaId: resolvedMediaId,
-            playbackState:
-              this.state.mediaPlaybackState.mediaId === resolvedMediaId
-                ? this.state.mediaPlaybackState.playbackState
-                : "playing",
-            updatedAt:
-              this.state.mediaPlaybackState.mediaId === resolvedMediaId
-                ? this.state.mediaPlaybackState.updatedAt
-                : new Date().toISOString()
+            playbackState: "playing" as const,
+            updatedAt: new Date().toISOString()
           }
-        : this.state.mediaPlaybackState;
+        : currentSlideMediaId !== null
+          ? {
+              mediaId: this.state.mediaPlaybackState.mediaId,
+              playbackState: "paused" as const,
+              updatedAt: new Date().toISOString()
+            }
+          : this.state.mediaPlaybackState;
 
     this.state = {
       state: "live",
@@ -572,6 +593,24 @@ export class LiveEngine {
     };
 
     this.broadcastLiveState();
+
+    if (
+      resolvedItem.item.pluginType === "media" &&
+      resolvedMediaId &&
+      nextPlaybackState.playbackState === "playing"
+    ) {
+      this.syncEngine.broadcast(
+        {
+          type: "live:media:play",
+          payload: {
+            mediaId: nextPlaybackState.mediaId,
+            playbackState: "playing",
+            updatedAt: nextPlaybackState.updatedAt
+          }
+        },
+        "display"
+      );
+    }
 
     if (options.emitPreload && nextSlide) {
       this.broadcastPreload({

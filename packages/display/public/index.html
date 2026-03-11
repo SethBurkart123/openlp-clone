@@ -343,6 +343,7 @@
           templateId: null,
           countdownTimer: null,
           countdownRemaining: 0,
+          mediaPositionBySlideKey: {},
           liveState: {
             state: "idle",
             slide: null,
@@ -777,6 +778,42 @@
           return candidate;
         };
 
+        const findMediaElementInLayer = (layer) => {
+          const candidate = layer.querySelector("video, audio");
+          if (!(candidate instanceof HTMLElement)) return null;
+          if (typeof candidate.play !== "function" || typeof candidate.pause !== "function") return null;
+          return candidate;
+        };
+
+        const pauseOutgoingMediaAndStorePosition = (outgoingLayer, slideKey) => {
+          const mediaEl = findMediaElementInLayer(outgoingLayer);
+          if (!mediaEl) return;
+          const t = Number(mediaEl.currentTime);
+          if (Number.isFinite(t) && t >= 0) {
+            STATE.mediaPositionBySlideKey[slideKey] = t;
+          }
+          mediaEl.pause();
+        };
+
+        const applyMediaPlaybackToActiveLayer = (slide, slideKey) => {
+          if (!isRecord(slide) || slide.pluginType !== "media") return;
+          const playbackState = STATE.liveState.mediaPlaybackState?.playbackState;
+          if (playbackState !== "playing") return;
+          const activeLayer = getActiveLayerElement();
+          const mediaEl = findMediaElementInLayer(activeLayer);
+          if (!mediaEl) return;
+          const saved = STATE.mediaPositionBySlideKey[slideKey];
+          if (Number.isFinite(saved) && saved >= 0) {
+            try {
+              mediaEl.currentTime = saved;
+            } catch (_) {}
+          }
+          const playResult = mediaEl.play();
+          if (playResult && typeof playResult.then === "function") {
+            playResult.catch(() => {});
+          }
+        };
+
         const applyMediaTransportCommand = (command) => {
           const mediaElement = findActiveMediaElement();
 
@@ -834,6 +871,8 @@
             return;
           }
 
+          pauseOutgoingMediaAndStorePosition(outgoing, activeKey);
+
           writeRenderedSlideToLayer(incoming, rendered);
 
           const effectiveTransition = normalizeTransitionType(transitionType);
@@ -842,30 +881,35 @@
           if (!shouldAnimate) {
             incoming.classList.add("active");
             outgoing.classList.remove("active");
-          } else {
-            if (effectiveTransition === TRANSITION_SLIDE_LEFT || effectiveTransition === TRANSITION_SLIDE_RIGHT) {
-              incoming.classList.add("pre-enter", "active");
-              outgoing.classList.add("active");
-            } else {
-              incoming.classList.remove("active");
-              outgoing.classList.add("active");
-            }
-
-            requestAnimationFrame(() => {
-              incoming.classList.add("active", "entering");
-              incoming.classList.remove("pre-enter");
-              outgoing.classList.add("exiting");
-              outgoing.classList.remove("active");
-
-              const cleanup = () => {
-                incoming.classList.remove("entering", "pre-enter");
-                outgoing.classList.remove("exiting", "pre-enter", "active");
-                incoming.removeEventListener("transitionend", cleanup);
-              };
-
-              incoming.addEventListener("transitionend", cleanup);
-            });
+            STATE.activeLayer = STATE.activeLayer === "a" ? "b" : "a";
+            STATE.hasRenderedLiveSlide = true;
+            applyMediaPlaybackToActiveLayer(slide, rendered.key);
+            return;
           }
+
+          if (effectiveTransition === TRANSITION_SLIDE_LEFT || effectiveTransition === TRANSITION_SLIDE_RIGHT) {
+            incoming.classList.add("pre-enter", "active");
+            outgoing.classList.add("active");
+          } else {
+            incoming.classList.remove("active");
+            outgoing.classList.add("active");
+          }
+
+          requestAnimationFrame(() => {
+            incoming.classList.add("active", "entering");
+            incoming.classList.remove("pre-enter");
+            outgoing.classList.add("exiting");
+            outgoing.classList.remove("active");
+
+            const cleanup = () => {
+              incoming.classList.remove("entering", "pre-enter");
+              outgoing.classList.remove("exiting", "pre-enter", "active");
+              incoming.removeEventListener("transitionend", cleanup);
+              applyMediaPlaybackToActiveLayer(slide, rendered.key);
+            };
+
+            incoming.addEventListener("transitionend", cleanup);
+          });
 
           STATE.activeLayer = STATE.activeLayer === "a" ? "b" : "a";
           STATE.hasRenderedLiveSlide = true;
@@ -886,6 +930,12 @@
 
           const slide = Object.hasOwn(payload, "slide") ? payload.slide : null;
 
+          const mediaPlaybackState =
+            isRecord(payload.mediaPlaybackState) &&
+            typeof payload.mediaPlaybackState.playbackState === "string"
+              ? payload.mediaPlaybackState
+              : undefined;
+
           return {
             state: payload.state,
             blanked: payload.blanked,
@@ -897,7 +947,8 @@
             slide,
             nextSlide: payload.nextSlide,
             templateId: resolveAssignedTemplateId(slide),
-            currentServiceId: asNonEmptyString(payload.currentServiceId)
+            currentServiceId: asNonEmptyString(payload.currentServiceId),
+            mediaPlaybackState
           };
         };
 
@@ -1273,6 +1324,15 @@
               break;
             }
             case "live:media:pause": {
+              const mediaEl = findActiveMediaElement();
+              if (mediaEl) {
+                const activeLayer = getActiveLayerElement();
+                const slideKey = asNonEmptyString(activeLayer.dataset.slideKey);
+                if (slideKey) {
+                  const t = Number(mediaEl.currentTime);
+                  if (Number.isFinite(t) && t >= 0) STATE.mediaPositionBySlideKey[slideKey] = t;
+                }
+              }
               applyMediaTransportCommand("pause");
               break;
             }
